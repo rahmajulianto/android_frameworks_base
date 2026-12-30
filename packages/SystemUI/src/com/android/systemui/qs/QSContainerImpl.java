@@ -1,0 +1,581 @@
+/*
+ * Copyright (C) 2014 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License
+ */
+
+package com.android.systemui.qs;
+
+import static android.app.StatusBarManager.DISABLE2_QUICK_SETTINGS;
+import static android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.database.ContentObserver;
+import android.graphics.Point;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.TransitionDrawable;
+import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.Paint;
+import android.graphics.Canvas;
+import android.graphics.PorterDuff.Mode;
+import android.os.Handler;
+import android.os.UserHandle;
+import android.provider.Settings;
+import android.util.AttributeSet;
+import android.util.TypedValue;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import com.android.systemui.R;
+import com.android.systemui.du.header.StatusBarHeaderMachine;
+import com.android.systemui.qs.customize.QSCustomizer;
+
+/**
+ * Wrapper view with background which contains {@link QSPanel} and {@link BaseStatusBarHeader}
+ */
+public class QSContainerImpl extends FrameLayout implements
+        StatusBarHeaderMachine.IStatusBarHeaderMachineObserver {
+
+    private final Point mSizePoint = new Point();
+
+    private int mHeightOverride = -1;
+    private QSPanel mQSPanel;
+    private View mQSDetail;
+    private QuickStatusBarHeader mHeader;
+    private float mQsExpansion;
+    private QSCustomizer mQSCustomizer;
+    private View mQSFooter;
+
+    private View mBackground;
+    private View mBackgroundGradient;
+    private View mStatusBarBackground;
+
+    private int mSideMargins;
+    private boolean mQsDisabled;
+
+    private boolean mHeaderImageEnabled;
+    private ImageView mBackgroundImage;
+    private StatusBarHeaderMachine mStatusBarHeaderMachine;
+    private Drawable mQsBackGround;
+    private Drawable mCurrentBackground;
+    private boolean mLandscape;
+    private boolean mQsBackgroundAlpha;
+    private float mHeaderImageHeight;
+    private boolean mForceHideQsStatusBar;
+
+    public QSContainerImpl(Context context, AttributeSet attrs) {
+        super(context, attrs);
+        Handler mHandler = new Handler();
+        SettingsObserver settingsObserver = new SettingsObserver(mHandler);
+        settingsObserver.observe();
+        mStatusBarHeaderMachine = new StatusBarHeaderMachine(context);
+    }
+
+    @Override
+    protected void onFinishInflate() {
+        super.onFinishInflate();
+        mQSPanel = findViewById(R.id.quick_settings_panel);
+        mQSDetail = findViewById(R.id.qs_detail);
+        mHeader = findViewById(R.id.header);
+        mQSCustomizer = (QSCustomizer) findViewById(R.id.qs_customize);
+        mQSFooter = findViewById(R.id.qs_footer);
+        mBackground = findViewById(R.id.quick_settings_background);
+        mStatusBarBackground = findViewById(R.id.quick_settings_status_bar_background);
+        mBackgroundGradient = findViewById(R.id.quick_settings_gradient_view);
+        mSideMargins = getResources().getDimensionPixelSize(R.dimen.notification_side_paddings);
+        mBackgroundImage = findViewById(R.id.qs_header_image_view);
+        mBackgroundImage.setClipToOutline(true);
+        mQsBackGround = getContext().getDrawable(R.drawable.qs_background_primary);
+        mForceHideQsStatusBar = mContext.getResources().getBoolean(R.bool.qs_status_bar_hidden);
+        mHeaderImageHeight = (float) 25;
+        updateResources();
+
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setMargins();
+        updateSettings();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        mStatusBarHeaderMachine.addObserver(this);
+        mStatusBarHeaderMachine.updateEnablement();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        mStatusBarHeaderMachine.removeObserver(this);
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        setBackgroundGradientVisibility(newConfig);
+        mLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
+
+        // Hide the backgrounds when in landscape mode.
+        if (mLandscape || mForceHideQsStatusBar) {
+            mBackgroundGradient.setVisibility(View.INVISIBLE);
+        } else if (!mQsBackgroundAlpha || !mLandscape) {
+            mBackgroundGradient.setVisibility(View.VISIBLE);
+        }
+
+        updateResources();
+        updateSettings();
+        updateStatusbarVisibility();
+        mSizePoint.set(0, 0); // Will be retrieved on next measure pass.
+    }
+
+    private class SettingsObserver extends ContentObserver {
+        SettingsObserver(Handler handler) {
+            super(handler);
+        }
+
+        void observe() {
+            ContentResolver resolver = getContext().getContentResolver();
+            resolver.registerContentObserver(Settings.System.getUriFor(
+                    Settings.System.QS_PANEL_BG_ALPHA),
+                    false, this, UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.System.getUriFor(
+                    Settings.System.STATUS_BAR_CUSTOM_HEADER_HEIGHT),
+                    false, this, UserHandle.USER_ALL);
+        }
+
+        @Override
+        public void onChange(boolean selfChange) {
+            updateSettings();
+        }
+    }
+
+    private void updateSettings() {
+        ContentResolver resolver = getContext().getContentResolver();
+        int bgAlpha = Settings.System.getIntForUser(resolver,
+                Settings.System.QS_PANEL_BG_ALPHA, 255,
+                UserHandle.USER_CURRENT);
+
+        Drawable bg = mBackground.getBackground();
+        if (bgAlpha < 255 ) {
+            mQsBackgroundAlpha = true;
+            bg.setAlpha(bgAlpha);
+            mBackground.setBackground(bg);
+            mBackgroundGradient.setVisibility(View.INVISIBLE);
+        } else {
+            mQsBackgroundAlpha = false;
+            bg.setAlpha(255);
+            mBackground.setBackground(bg);
+            mBackgroundGradient.setVisibility(View.VISIBLE);
+        }
+        updateHeaderImageHeight();
+        updateResources();
+        updateStatusbarVisibility();
+        setBackgroundGradientVisibility(null);
+    }
+
+    @Override
+    public boolean performClick() {
+        // Want to receive clicks so missing QQS tiles doesn't cause collapse, but
+        // don't want to do anything with them.
+        return true;
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        // QSPanel will show as many rows as it can (up to TileLayout.MAX_ROWS) such that the
+        // bottom and footer are inside the screen.
+        Configuration config = getResources().getConfiguration();
+        boolean navBelow = config.smallestScreenWidthDp >= 600
+                || config.orientation != Configuration.ORIENTATION_LANDSCAPE;
+        MarginLayoutParams layoutParams = (MarginLayoutParams) mQSPanel.getLayoutParams();
+
+        // The footer is pinned to the bottom of QSPanel (same bottoms), therefore we don't need to
+        // subtract its height. We do not care if the collapsed notifications fit in the screen.
+        int maxQs = getDisplayHeight() - layoutParams.topMargin - layoutParams.bottomMargin
+                - getPaddingBottom();
+        if (navBelow) {
+            maxQs -= getResources().getDimensionPixelSize(R.dimen.navigation_bar_height);
+        }
+        // Measure with EXACTLY. That way, PagedTileLayout will only use excess height and will be
+        // measured last, after other views and padding is accounted for.
+        mQSPanel.measure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxQs, MeasureSpec.EXACTLY));
+        int width = mQSPanel.getMeasuredWidth();
+        int height = layoutParams.topMargin + layoutParams.bottomMargin
+                + mQSPanel.getMeasuredHeight() + getPaddingBottom();
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        // QSCustomizer will always be the height of the screen, but do this after
+        // other measuring to avoid changing the height of the QS.
+        mQSCustomizer.measure(widthMeasureSpec,
+                MeasureSpec.makeMeasureSpec(getDisplayHeight(), MeasureSpec.EXACTLY));
+    }
+
+
+    @Override
+    protected void measureChildWithMargins(View child, int parentWidthMeasureSpec, int widthUsed,
+            int parentHeightMeasureSpec, int heightUsed) {
+        // Do not measure QSPanel again when doing super.onMeasure.
+        // This prevents the pages in PagedTileLayout to be remeasured with a different (incorrect)
+        // size to the one used for determining the number of rows and then the number of pages.
+        if (child != mQSPanel) {
+            super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed,
+                    parentHeightMeasureSpec, heightUsed);
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        updateExpansion();
+    }
+
+    public void disable(int state1, int state2, boolean animate) {
+        final boolean disabled = (state2 & DISABLE2_QUICK_SETTINGS) != 0;
+        if (disabled == mQsDisabled) return;
+        mQsDisabled = disabled;
+        setBackgroundGradientVisibility(getResources().getConfiguration());
+        mBackground.setVisibility(mQsDisabled ? View.GONE : View.VISIBLE);
+    }
+
+    private void updateResources() {
+        int topMargin = mContext.getResources().getDimensionPixelSize(
+                com.android.internal.R.dimen.quick_qs_offset_height) + (mHeaderImageEnabled ?
+                (int) mHeaderImageHeight : 0);
+
+        int statusBarSideMargin = mHeaderImageEnabled ? mContext.getResources().getDimensionPixelSize(
+                R.dimen.qs_header_image_side_margin) : 0;
+
+        int gradientTopMargin = !mHeaderImageEnabled ? mContext.getResources().getDimensionPixelSize(
+                com.android.internal.R.dimen.quick_qs_offset_height) : 0;
+
+        ((LayoutParams) mQSPanel.getLayoutParams()).topMargin = topMargin;
+        mQSPanel.setLayoutParams(mQSPanel.getLayoutParams());
+
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) mStatusBarBackground.getLayoutParams();
+        lp.height = topMargin;
+        lp.setMargins(statusBarSideMargin, 0, statusBarSideMargin, 0);
+        mStatusBarBackground.setLayoutParams(lp);
+
+        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) mBackgroundGradient.getLayoutParams();
+        mlp.setMargins(0, gradientTopMargin, 0, 0);
+        mBackgroundGradient.setLayoutParams(mlp);
+
+        if (mHeaderImageEnabled) {
+            mStatusBarBackground.setBackgroundColor(Color.TRANSPARENT);
+        }
+    }
+
+    /**
+     * Overrides the height of this view (post-layout), so that the content is clipped to that
+     * height and the background is set to that height.
+     *
+     * @param heightOverride the overridden height
+     */
+    public void setHeightOverride(int heightOverride) {
+        mHeightOverride = heightOverride;
+        updateExpansion();
+    }
+
+    public void updateExpansion() {
+        int height = calculateContainerHeight();
+        setBottom(getTop() + height);
+        mQSDetail.setBottom(getTop() + height);
+        // Pin QS Footer to the bottom of the panel.
+        mQSFooter.setTranslationY(height - mQSFooter.getHeight());
+        mBackground.setTop(mQSPanel.getTop());
+        mBackground.setBottom(height);
+    }
+
+    protected int calculateContainerHeight() {
+        int heightOverride = mHeightOverride != -1 ? mHeightOverride : getMeasuredHeight();
+        return mQSCustomizer.isCustomizing() ? mQSCustomizer.getHeight()
+                : Math.round(mQsExpansion * (heightOverride - mHeader.getHeight()))
+                + mHeader.getHeight();
+    }
+
+    private void setBackgroundGradientVisibility(Configuration newConfig) {
+        if (newConfig == null) newConfig = mContext.getResources().getConfiguration();
+        if (newConfig.orientation == ORIENTATION_LANDSCAPE) {
+            mBackgroundGradient.setVisibility(View.INVISIBLE);
+            mStatusBarBackground.setVisibility(View.INVISIBLE);
+        } else {
+            mBackgroundGradient.setVisibility(mQsDisabled ? View.INVISIBLE : View.VISIBLE);
+            mStatusBarBackground.setVisibility(View.VISIBLE);
+        }
+    }
+
+    public void setExpansion(float expansion) {
+        mQsExpansion = expansion;
+        updateExpansion();
+    }
+
+    private void setMargins() {
+        setMargins(mQSDetail);
+        setMargins(mBackground);
+        setMargins(mQSFooter);
+        mQSPanel.setMargins(mSideMargins);
+        mHeader.setMargins(mSideMargins);
+    }
+
+    private void setMargins(View view) {
+        FrameLayout.LayoutParams lp = (LayoutParams) view.getLayoutParams();
+        lp.rightMargin = mSideMargins;
+        lp.leftMargin = mSideMargins;
+    }
+
+    private int getDisplayHeight() {
+        if (mSizePoint.y == 0) {
+            getDisplay().getRealSize(mSizePoint);
+        }
+        return mSizePoint.y;
+    }
+
+    @Override
+    public void updateHeader(final Drawable headerImage, final boolean force) {
+        post(new Runnable() {
+            public void run() {
+                doUpdateStatusBarCustomHeader(headerImage, force);
+            }
+        });
+    }
+
+    @Override
+    public void disableHeader() {
+        post(new Runnable() {
+            public void run() {
+                mCurrentBackground = null;
+                mBackgroundImage.setVisibility(View.GONE);
+                mHeaderImageEnabled = false;
+                updateResources();
+                updateStatusbarVisibility();
+            }
+        });
+    }
+
+    @Override
+    public void refreshHeader() {
+        post(new Runnable() {
+            public void run() {
+                doUpdateStatusBarCustomHeader(mCurrentBackground, true);
+            }
+        });
+    }
+
+    private void doUpdateStatusBarCustomHeader(final Drawable next, final boolean force) {
+        if (next != null) {
+            mBackgroundImage.setVisibility(View.VISIBLE);
+            mCurrentBackground = next;
+            setNotificationPanelHeaderBackground(next, force);
+            mHeaderImageEnabled = true;
+            updateResources();
+            updateStatusbarVisibility();
+        } else {
+            mCurrentBackground = null;
+            mBackgroundImage.setVisibility(View.GONE);
+            mHeaderImageEnabled = false;
+            updateResources();
+            updateStatusbarVisibility();
+        }
+    }
+
+    private void setNotificationPanelHeaderBackground(final Drawable dw, final boolean force) {
+        if (mBackgroundImage.getDrawable() != null && !force) {
+            Drawable[] arrayDrawable = new Drawable[2];
+            arrayDrawable[0] = mBackgroundImage.getDrawable();
+            arrayDrawable[1] = dw;
+
+            TransitionDrawable transitionDrawable = new TransitionDrawable(arrayDrawable);
+            transitionDrawable.setCrossFadeEnabled(true);
+            mBackgroundImage.setImageDrawable(transitionDrawable);
+            transitionDrawable.startTransition(1000);
+        } else {
+            mBackgroundImage.setImageDrawable(dw);
+        }
+        applyHeaderBackgroundShadow();
+    }
+
+    private void applyHeaderBackgroundShadow() {
+        final int headerShadow = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.STATUS_BAR_CUSTOM_HEADER_SHADOW, 0,
+                UserHandle.USER_CURRENT);
+
+        if (mCurrentBackground != null) {
+            float shadow = headerShadow;
+            mBackgroundImage.setImageAlpha(255-headerShadow);
+        }
+    }
+
+    private void updateStatusbarVisibility() {
+        boolean shouldHideStatusbar = (mLandscape || mForceHideQsStatusBar) && !mHeaderImageEnabled;
+        mStatusBarBackground.setVisibility(shouldHideStatusbar ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    private void updateHeaderImageHeight() {
+        int mImageHeight = Settings.System.getIntForUser(getContext().getContentResolver(),
+                Settings.System.STATUS_BAR_CUSTOM_HEADER_HEIGHT, 25,
+                UserHandle.USER_CURRENT);
+        mHeaderImageHeight = Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, mImageHeight,
+                getResources().getDisplayMetrics()));
+    }
+
+    private static final int XMAS_QS_SWAGS = 6;
+    private static final int[] XMAS_QS_BAUBLES = new int[] {
+        0xFFDC2626, 0xFFF6C945, 0xFF1E7A44
+    };
+    private final Paint mXmasQsPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mXmasQsBackPath = new Path();
+    private final Path mXmasQsFrontPath = new Path();
+    private final Path mXmasQsSnowPath = new Path();
+    private final float[] mXmasPeakX = new float[XMAS_QS_SWAGS + 1];
+    private final float[] mXmasBaubleX = new float[XMAS_QS_SWAGS];
+    private final float[] mXmasBaubleY = new float[XMAS_QS_SWAGS];
+    private int mXmasQsCachedLeft = -1;
+    private int mXmasQsCachedWidth = -1;
+    private int mXmasQsCachedTop = -1;
+    private float mXmasQsCachedD = -1f;
+
+    private static void addSnowflake(Path path, float cx, float cy, float r) {
+        final float c60 = 0.5f;
+        final float s60 = 0.8660254f;
+        path.moveTo(cx, cy - r);
+        path.lineTo(cx, cy + r);
+        path.moveTo(cx - r * s60, cy - r * c60);
+        path.lineTo(cx + r * s60, cy + r * c60);
+        path.moveTo(cx + r * s60, cy - r * c60);
+        path.lineTo(cx - r * s60, cy + r * c60);
+        final float cr = r * 0.36f;
+        path.moveTo(cx, cy - cr);
+        path.lineTo(cx + cr, cy);
+        path.lineTo(cx, cy + cr);
+        path.lineTo(cx - cr, cy);
+        path.close();
+    }
+
+    private void rebuildXmasQsCache(int left, int width, int top, float d) {
+        mXmasQsCachedLeft = left;
+        mXmasQsCachedWidth = width;
+        mXmasQsCachedTop = top;
+        mXmasQsCachedD = d;
+
+        final float margin = 20f * d;
+        final float span = Math.max(1f, width - margin * 2f);
+        final float segW = span / XMAS_QS_SWAGS;
+        final float yTop = top + 4.0f * d;
+        final float sag = 8.5f * d;
+
+        mXmasQsBackPath.reset();
+        mXmasQsFrontPath.reset();
+        mXmasQsSnowPath.reset();
+        mXmasQsBackPath.moveTo(left + margin, yTop);
+        mXmasQsFrontPath.moveTo(left + margin, yTop + 0.7f * d);
+
+        for (int i = 0; i < XMAS_QS_SWAGS; i++) {
+            float x0 = left + margin + i * segW;
+            float xm = x0 + segW * 0.5f;
+            float x1 = x0 + segW;
+            mXmasPeakX[i] = x0;
+            mXmasQsBackPath.quadTo(xm, yTop + sag, x1, yTop);
+            mXmasQsFrontPath.quadTo(xm, yTop + sag - 1.2f * d, x1, yTop + 0.7f * d);
+            mXmasBaubleX[i] = xm;
+            mXmasBaubleY[i] = yTop + sag * 0.52f + 4.8f * d;
+        }
+        mXmasPeakX[XMAS_QS_SWAGS] = left + margin + span;
+
+        addSnowflake(mXmasQsSnowPath, mXmasPeakX[0], yTop + 4.2f * d, 3.6f * d);
+        addSnowflake(mXmasQsSnowPath, mXmasPeakX[XMAS_QS_SWAGS], yTop + 4.2f * d, 3.6f * d);
+        addSnowflake(mXmasQsSnowPath, mXmasPeakX[2], yTop + 3.0f * d, 2.7f * d);
+        addSnowflake(mXmasQsSnowPath, mXmasPeakX[4], yTop + 3.0f * d, 2.7f * d);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (mQsExpansion < 0.25f || mBackground == null) return;
+        final int left = mBackground.getLeft();
+        final int right = mBackground.getRight();
+        final int top = mBackground.getTop();
+        final int width = right - left;
+        if (width <= 0) return;
+
+        final float d = getResources().getDisplayMetrics().density;
+        if (left != mXmasQsCachedLeft || width != mXmasQsCachedWidth
+                || top != mXmasQsCachedTop || d != mXmasQsCachedD) {
+            rebuildXmasQsCache(left, width, top, d);
+        }
+
+        final float alphaScale = Math.min(1f, (mQsExpansion - 0.25f) / 0.5f);
+        final int baseAlpha = Math.round(240 * alphaScale);
+        final float yTop = top + 4.0f * d;
+
+        mXmasQsPaint.setStyle(Paint.Style.STROKE);
+        mXmasQsPaint.setStrokeCap(Paint.Cap.ROUND);
+        mXmasQsPaint.setStrokeWidth(4.2f * d);
+        mXmasQsPaint.setColor(0xFF14532D);
+        mXmasQsPaint.setAlpha(baseAlpha);
+        canvas.drawPath(mXmasQsBackPath, mXmasQsPaint);
+
+        mXmasQsPaint.setStrokeWidth(1.9f * d);
+        mXmasQsPaint.setColor(0xFF228B4E);
+        mXmasQsPaint.setAlpha(baseAlpha);
+        canvas.drawPath(mXmasQsFrontPath, mXmasQsPaint);
+
+        final float baubleR = 3.8f * d;
+        for (int i = 0; i < XMAS_QS_SWAGS; i++) {
+            float xm = mXmasBaubleX[i];
+            float ym = mXmasBaubleY[i];
+
+            mXmasQsPaint.setStyle(Paint.Style.STROKE);
+            mXmasQsPaint.setStrokeWidth(0.9f * d);
+            mXmasQsPaint.setColor(0xFFF6C945);
+            mXmasQsPaint.setAlpha(baseAlpha);
+            canvas.drawLine(xm, ym - baubleR - 2.2f * d, xm, ym - baubleR, mXmasQsPaint);
+
+            mXmasQsPaint.setStyle(Paint.Style.FILL);
+            mXmasQsPaint.setColor(0xFFF6C945);
+            mXmasQsPaint.setAlpha(baseAlpha);
+            canvas.drawRect(xm - 1.4f * d, ym - baubleR - 0.9f * d,
+                    xm + 1.4f * d, ym - baubleR + 0.6f * d, mXmasQsPaint);
+
+            mXmasQsPaint.setColor(XMAS_QS_BAUBLES[i % XMAS_QS_BAUBLES.length]);
+            mXmasQsPaint.setAlpha(baseAlpha);
+            canvas.drawCircle(xm, ym, baubleR, mXmasQsPaint);
+
+            mXmasQsPaint.setColor(0xFFFFFFFF);
+            mXmasQsPaint.setAlpha(Math.round(205 * alphaScale));
+            canvas.drawCircle(xm - baubleR * 0.34f, ym - baubleR * 0.34f, 1.05f * d, mXmasQsPaint);
+        }
+
+        mXmasQsPaint.setStyle(Paint.Style.FILL);
+        for (int i = 1; i < XMAS_QS_SWAGS; i++) {
+            float px = mXmasPeakX[i];
+            mXmasQsPaint.setColor(0xFFF6C945);
+            mXmasQsPaint.setAlpha(baseAlpha);
+            canvas.drawCircle(px, yTop + 0.8f * d, 1.8f * d, mXmasQsPaint);
+            mXmasQsPaint.setColor(0xFFDC2626);
+            mXmasQsPaint.setAlpha(baseAlpha);
+            canvas.drawCircle(px - 1.6f * d, yTop + 2.2f * d, 1.25f * d, mXmasQsPaint);
+            canvas.drawCircle(px + 1.6f * d, yTop + 2.2f * d, 1.25f * d, mXmasQsPaint);
+        }
+
+        mXmasQsPaint.setStyle(Paint.Style.STROKE);
+        mXmasQsPaint.setStrokeWidth(1.05f * d);
+        mXmasQsPaint.setColor(0xFFFFFFFF);
+        mXmasQsPaint.setAlpha(Math.round(210 * alphaScale));
+        canvas.drawPath(mXmasQsSnowPath, mXmasQsPaint);
+    }
+}

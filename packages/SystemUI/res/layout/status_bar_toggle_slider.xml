@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <CheckBox
+        android:id="@+id/toggle"
+        android:layout_width="48dp"
+        android:layout_height="0dp"
+        android:layout_alignParentStart="true"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentBottom="true"
+        android:button="@null"
+        android:background="@*android:drawable/switch_track_material"
+        android:visibility="gone" />
+    <com.android.systemui.settings.ToggleSeekBar
+        android:id="@+id/slider"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_centerVertical="true"
+        android:layout_alignParentStart="true"
+        android:layout_alignParentEnd="true"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:thumb="@drawable/nad58_brightness_thumb"
+        android:thumbOffset="20dp"
+        android:progressDrawable="@drawable/brightness_progress_drawable"
+        android:splitTrack="false" />
+    <TextView
+        android:id="@+id/label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_alignStart="@id/toggle"
+        android:layout_alignEnd="@id/toggle"
+        android:layout_centerVertical="true"
+        android:gravity="center"
+        android:paddingTop="26dp"
+        android:textColor="#FFA3ACA0"
+        android:textSize="12sp"
+        android:visibility="gone" />
+</merge>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.systemui.statusbar.notification.row.FooterView
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
+    <com.android.systemui.statusbar.AlphaOptimizedFrameLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.android.systemui.statusbar.notification.row.FooterViewButton
+            style="@android:style/Widget.Material.Button.Borderless"
+            android:id="@+id/manage_text"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:minWidth="88dp"
+            android:minHeight="38dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="@drawable/nad58_notif_footer_pill"
+            android:focusable="true"
+            android:textAllCaps="false"
+            android:textSize="13.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:contentDescription="@string/accessibility_manage_notification"
+            android:text="@string/manage_notifications_text"
+            android:textColor="@color/nad58_pill_fg" />
+        <com.android.systemui.statusbar.notification.row.FooterViewButton
+            style="@android:style/Widget.Material.Button.Borderless"
+            android:id="@+id/dismiss_text"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:minWidth="88dp"
+            android:minHeight="38dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="@drawable/nad58_notif_footer_pill"
+            android:focusable="true"
+            android:textAllCaps="false"
+            android:textSize="13.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:contentDescription="@string/accessibility_clear_all"
+            android:text="@string/clear_all_notifications_text"
+            android:textColor="@color/nad58_pill_fg" />
+    </com.android.systemui.statusbar.AlphaOptimizedFrameLayout>
+</com.android.systemui.statusbar.notification.row.FooterView>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M21,15.5 V13.5 L13.5,9.0 V3.8 C13.5,2.95 12.83,2.3 12,2.3 C11.17,2.3 10.5,2.95 10.5,3.8 V9.0 L3,13.5 V15.5 L10.5,13.1 V18.3 L8.3,19.8 V21.3 L12,20.2 L15.7,21.3 V19.8 L13.5,18.3 V13.1 L21,15.5 Z" />
+    <!-- Christmas Bethlehem Stars framing the wings -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18.6,4.2 L19.2,6.0 L21.0,6.6 L19.2,7.2 L18.6,9.0 L18.0,7.2 L16.2,6.6 L18.0,6.0 Z M5.4,5.0 L5.85,6.3 L7.2,6.75 L5.85,7.2 L5.4,8.5 L4.95,7.2 L3.6,6.75 L4.95,6.3 Z" />
+</vector>

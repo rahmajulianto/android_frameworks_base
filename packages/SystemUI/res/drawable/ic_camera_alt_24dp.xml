@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M9.0,3.2 L7.2,5.2 H4.0 C2.9,5.2 2.0,6.1 2.0,7.2 V18.8 C2.0,19.9 2.9,20.8 4.0,20.8 H20.0 C21.1,20.8 22.0,19.9 22.0,18.8 V7.2 C22.0,6.1 21.1,5.2 20.0,5.2 H16.8 L15.0,3.2 H9.0 Z M12.0,8.2 C14.65,8.2 16.8,10.35 16.8,13.0 C16.8,15.65 14.65,17.8 12.0,17.8 C9.35,17.8 7.2,15.65 7.2,13.0 C7.2,10.35 9.35,8.2 12.0,8.2 Z" />
+    <!-- 8-point Bethlehem star aperture inside lens -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12.0,9.6 L12.9,12.1 L15.4,13.0 L12.9,13.9 L12.0,16.4 L11.1,13.9 L8.6,13.0 L11.1,12.1 Z" />
+</vector>

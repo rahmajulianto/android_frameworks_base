@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nad_app_pref_card_bg">#FFFFFF</color>
+    <color name="nad_app_pref_ripple">#1F476810</color>
+    <color name="nad_app_pref_text_primary">#1A1D16</color>
+    <color name="nad_app_pref_text_secondary">#495040</color>
+</resources>

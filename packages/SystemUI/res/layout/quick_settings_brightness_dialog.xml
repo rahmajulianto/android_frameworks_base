@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:systemui="http://schemas.android.com/apk/res-auto"
+    android:layout_height="wrap_content"
+    android:layout_width="match_parent"
+    android:layout_gravity="center_vertical"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="6dp"
+    style="@style/BrightnessDialogContainer">
+
+    <ImageButton
+        android:id="@+id/brightness_left"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:src="@drawable/ic_brightness_left"
+        android:contentDescription="@null" />
+
+    <com.android.systemui.settings.ToggleSliderView
+        android:id="@+id/brightness_slider"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="1"
+        android:contentDescription="@string/accessibility_brightness"
+        android:importantForAccessibility="no"
+        systemui:text="@string/status_bar_settings_auto_brightness_label" />
+
+    <ImageButton
+        android:id="@+id/brightness_right"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:src="@drawable/ic_brightness_right"
+        android:contentDescription="@null" />
+
+    <ImageButton
+        android:id="@+id/brightness_icon"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:src="@drawable/ic_qs_brightness_auto_off"
+        android:contentDescription="@null" />
+</LinearLayout>

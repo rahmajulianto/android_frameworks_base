@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright 2006, The Android Open Source Project
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+          http://www.apache.org/licenses/LICENSE-2.0
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+
+  <!-- Advanced Reboot menu -->
+  <java-symbol type="string" name="reboot_to_recovery_title" />
+  <java-symbol type="string" name="reboot_to_recovery_message" />
+  <java-symbol type="string" name="reboot_to_bootloader_title" />
+  <java-symbol type="string" name="reboot_to_bootloader_message" />
+  <java-symbol type="string" name="reboot_title" />
+  <java-symbol type="string" name="reboot_message" />
+  <java-symbol type="array" name="config_custom_globalActionsList" />
+
+  <!-- Rotation sensor -->
+  <java-symbol type="bool" name="config_useSystemClockforRotationSensor" />
+
+  <!-- Toast animation -->
+  <java-symbol type="style" name="Animation.Toast.Material" />
+
+  <!-- Whether to allow process with media UID to access CameraServiceProxy -->
+  <java-symbol type="bool" name="config_allowMediaUidForCameraServiceProxy" />
+
+  <!-- Whether to cleanup fingerprints upon connection to the daemon and when user switches -->
+  <java-symbol type="bool" name="config_cleanupUnusedFingerprints" />
+
+  <!-- Whether notify fingerprint client of successful cancelled authentication -->
+  <java-symbol type="bool" name="config_notifyClientOnFingerprintCancelSuccess" />
+
+  <!-- Vendor signatures -->
+  <java-symbol type="array" name="config_vendorPlatformSignatures" />
+
+  <!-- App error dialog -->
+  <java-symbol type="id" name="aerr_copy" />
+  <java-symbol type="string" name="url_copy_success" />
+  <java-symbol type="string" name="url_copy_failed" />
+
+  <!-- Whether device supports an alt. ambient display -->
+  <java-symbol type="bool" name="config_alt_ambient_display"/>
+
+  <java-symbol type="bool" name="config_ignoreRssnrSignalLevel" />
+
+  <!-- Led Notification -->
+  <java-symbol type="bool" name="config_hasNotificationLed" />
+  <java-symbol type="bool" name="config_intrusiveBatteryLed" />
+  <java-symbol type="bool" name="config_multiColorBatteryLed" />
+  <java-symbol type="bool" name="config_ledCanPulse" />
+
+  <java-symbol type="integer" name="config_defaultRefreshRate" />
+
+  <!-- Package Manager -->
+  <java-symbol type="array" name="config_deviceDisabledComponents" />
+  <java-symbol type="array" name="config_globallyDisabledComponents" />
+  <java-symbol type="array" name="config_forceEnabledComponents" />
+
+  <!-- Whether to use old mobile type icons as default -->
+  <java-symbol type="bool" name="config_useOldMobileIcons" />
+
+  <!-- Device keyhandlers -->
+  <java-symbol type="array" name="config_deviceKeyHandlerLibs" />
+  <java-symbol type="array" name="config_deviceKeyHandlerClasses" />
+
+  <!-- Alternative keyhandler -->
+  <java-symbol type="string" name="config_alternativeDeviceKeyHandlerLib" />
+  <java-symbol type="string" name="config_alternativeDeviceKeyHandlerClass" />
+
+  <!-- Post reset runnable for all clients -->
+  <java-symbol type="bool" name="config_fingerprintPostResetRunnableForAllClients" />
+
+  <!-- Custom permission -->
+  <java-symbol type="array" name="config_customPermissionsList" />
+
+  <!-- Themes -->
+  <java-symbol type="color" name="du_themes_qs_inactive_color" />
+
+  <!-- Soli -->
+  <java-symbol type="bool" name="config_has_Soli" />
+
+  <!-- Fonts -->
+  <java-symbol type="string" name="config_lightFontFamily" />
+  <java-symbol type="string" name="config_regularFontFamily" />
+  <java-symbol type="string" name="config_headlineFontFamilyMedium" />
+  <java-symbol type="string" name="config_bodyFontFamily" />
+  <java-symbol type="string" name="config_bodyFontFamilyMedium" />
+
+  <!-- Custom default wallpaper -->
+  <java-symbol type="drawable" name="custom_default_wallpaper" />
+
+  <!-- Gaming mode -->
+  <java-symbol type="drawable" name="ic_gaming_notif" />
+  <java-symbol type="string" name="notification_channel_gaming" />
+  <java-symbol type="string" name="gaming_mode_notification_title" />
+  <java-symbol type="string" name="gaming_mode_notification_content" />
+  <java-symbol type="string" name="gaming_mode_enabled_toast" />
+  <java-symbol type="string" name="gaming_mode_disabled_toast" />
+
+  <!-- Pocket Lock -->
+  <java-symbol type="layout" name="pocket_lock_view_layout" />
+  <java-symbol type="id" name="pocket_hint_container" />
+  <java-symbol type="id" name="pocket_hint_image" />
+  <java-symbol type="id" name="pocket_hint_message" />
+
+  <!-- True if the notification's should dynamically tint the app icon and text -->
+  <java-symbol type="bool" name="config_allowNotificationIconTextTinting" />
+
+  <!-- True if the notification's dynamic app icon and text tint should be optimised for dark
+       backgrounds -->
+  <java-symbol type="bool" name="config_useDarkBgNotificationIconTextTinting" />
+
+  <!-- Pulse brightness -->
+  <java-symbol type="integer" name="config_screenBrightnessPulse" />
+
+  <!-- Oneplus haptic -->
+  <java-symbol type="bool" name="config_hasOnePlusHapticMotor" />
+
+  <!-- Whether to show a custom view for FOD -->
+  <java-symbol type="bool" name="config_needCustomFODView" />
+
+  <!-- Whether to send camera status intent -->
+  <java-symbol type="bool" name="config_sendCameraStatusIntent" />
+
+  <!-- Powermenu animations -->
+  <java-symbol type="style" name="GlobalActionsAnimation" />
+  <java-symbol type="style" name="GlobalActionsAnimationTop" />
+  <java-symbol type="style" name="GlobalActionsAnimationEnter" />
+  <java-symbol type="style" name="GlobalActionsAnimationFly" />
+  <java-symbol type="style" name="GlobalActionsAnimationTn" />
+  <java-symbol type="style" name="GlobalActionsAnimationTranslucent" />
+  <java-symbol type="style" name="GlobalActionsAnimationXylon" />
+  <java-symbol type="style" name="GlobalActionsAnimationCard" />
+  <java-symbol type="style" name="GlobalActionsAnimationRotate" />
+
+  <!-- AOKP custom system animations -->
+  <java-symbol type="string" name="action_null"/>
+  <java-symbol type="string" name="animation_fade"/>
+  <java-symbol type="string" name="animation_slide_left"/>
+  <java-symbol type="string" name="animation_slide_right"/>
+  <java-symbol type="string" name="animation_slide_left_no_fade"/>
+  <java-symbol type="string" name="animation_slide_right_no_fade"/>
+  <java-symbol type="string" name="animation_slide_up"/>
+  <java-symbol type="string" name="animation_slide_down"/>
+  <java-symbol type="string" name="animation_default"/>
+  <java-symbol type="string" name="animation_translucent"/>
+  <java-symbol type="string" name="animation_grow_shrink"/>
+  <java-symbol type="string" name="animation_grow_shrink_center"/>
+  <java-symbol type="string" name="animation_grow_shrink_bottom"/>
+  <java-symbol type="string" name="animation_grow_shrink_left"/>
+  <java-symbol type="string" name="animation_grow_shrink_right"/>
+  <java-symbol type="string" name="animation_random"/>
+  <java-symbol type="string" name="animation_ethans"/>
+  <java-symbol type="anim" name="shrink_fade_out_ribbon" />
+  <java-symbol type="anim" name="shrink_fade_out_center_ribbon" />
+  <java-symbol type="anim" name="shrink_fade_out_right_ribbon" />
+  <java-symbol type="anim" name="shrink_fade_out_left_ribbon" />
+  <java-symbol type="anim" name="shrink_fade_out_from_bottom_ribbon" />
+  <java-symbol type="anim" name="grow_fade_in_ribbon" />
+  <java-symbol type="anim" name="grow_fade_in_center_ribbon" />
+  <java-symbol type="anim" name="grow_fade_in_left_ribbon" />
+  <java-symbol type="anim" name="grow_fade_in_right_ribbon" />
+  <java-symbol type="anim" name="grow_fade_in_from_bottom_ribbon" />
+  <java-symbol type="anim" name="translucent_enter_ribbon" />
+  <java-symbol type="anim" name="translucent_exit_ribbon" />
+  <java-symbol type="anim" name="slide_in_down" />
+  <java-symbol type="anim" name="slide_out_up" />
+  <java-symbol type="anim" name="slide_in_right_ribbon" />
+  <java-symbol type="anim" name="slide_out_right_ribbon" />
+  <java-symbol type="anim" name="slide_in_left_ribbon" />
+  <java-symbol type="anim" name="slide_out_left_ribbon" />
+  <java-symbol type="anim" name="slow_fade_in" />
+  <java-symbol type="anim" name="slow_fade_out" />
+  <java-symbol type="anim" name="slide_in_up_ribbon" />
+  <java-symbol type="anim" name="slide_out_down_ribbon" /> 
+  <java-symbol type="anim" name="slide_in_right_no_fade" />
+  <java-symbol type="anim" name="slide_out_left_no_fade" />
+  <java-symbol type="anim" name="slide_in_left_no_fade" />
+  <java-symbol type="anim" name="slide_out_right_no_fade" />
+  <java-symbol type="anim" name="ethans_activity_open_enter" />
+  <java-symbol type="anim" name="ethans_activity_open_exit" />
+  <java-symbol type="anim" name="ethans_activity_close_enter" />
+  <java-symbol type="anim" name="ethans_activity_close_exit" />
+  <java-symbol type="anim" name="ethans_task_open_enter" />
+  <java-symbol type="anim" name="ethans_task_open_exit" />
+  <java-symbol type="anim" name="ethans_task_close_enter" />
+  <java-symbol type="anim" name="ethans_task_close_exit" />
+  <java-symbol type="anim" name="ethans_wallpaper_open_enter" />
+  <java-symbol type="anim" name="ethans_wallpaper_open_exit" />
+  <java-symbol type="anim" name="ethans_wallpaper_close_enter" />
+  <java-symbol type="anim" name="ethans_wallpaper_close_exit" />
+  <java-symbol type="anim" name="ethans_wallpaper_intra_open_enter" />
+  <java-symbol type="anim" name="ethans_wallpaper_intra_open_exit" />
+  <java-symbol type="anim" name="ethans_wallpaper_intra_close_enter" />
+  <java-symbol type="anim" name="ethans_wallpaper_intra_close_exit" />
+  <java-symbol type="anim" name="ethans_launch_task_behind_source" />
+  <java-symbol type="anim" name="ethans_launch_task_behind_target" />
+
+  <!-- Smart charging battery percentage -->
+  <java-symbol type="bool" name="config_smartChargingAvailable" />
+  <java-symbol type="integer" name="config_smartChargingBatteryLevel" />
+  <java-symbol type="integer" name="config_smartChargingBatteryResumeLevel" />
+  <java-symbol type="string" name="config_SmartChargingSysfsNode" />
+  <java-symbol type="string" name="config_SmartChargingSupspendValue" />
+  <java-symbol type="string" name="config_SmartChargingResumeValue" />
+
+  <!-- Input policy constants  -->
+  <java-symbol type="integer" name="config_deviceHardwareKeys" />
+  <java-symbol type="integer" name="config_doubleTapOnHomeKeyBehavior" />
+  <java-symbol type="integer" name="config_doubleTapOnMenuKeyBehavior" />
+  <java-symbol type="integer" name="config_doubleTapOnBackKeyBehavior" />
+  <java-symbol type="integer" name="config_doubleTapOnAssistKeyBehavior" />
+  <java-symbol type="integer" name="config_doubleTapOnAppSwitchKeyBehavior" />
+  <java-symbol type="integer" name="config_doubleTapOnCameraKeyBehavior" />
+  <java-symbol type="integer" name="config_longPressOnHomeKeyBehavior" />
+  <java-symbol type="integer" name="config_longPressOnMenuKeyBehavior" />
+  <java-symbol type="integer" name="config_longPressOnBackKeyBehavior" />
+  <java-symbol type="integer" name="config_longPressOnAssistKeyBehavior" />
+  <java-symbol type="integer" name="config_longPressOnAppSwitchKeyBehavior" />
+  <java-symbol type="integer" name="config_longPressOnCameraKeyBehavior" />
+
+  <!-- Button brightness -->
+  <java-symbol type="bool" name="config_button_brightness_support" />
+  <java-symbol type="integer" name="config_button_brightness_default" />
+
+  <!-- ADB notification -->
+  <java-symbol type="string" name="adb_net_active_notification_title" />
+  <java-symbol type="string" name="adb_both_active_notification_title" />
+  <java-symbol type="string" name="adb_active_generic_notification_message" />
+
+  <!-- Full screen aspect ratio -->
+  <java-symbol type="bool" name="config_haveHigherAspectRatioScreen" />
+  <java-symbol type="dimen" name="config_screenAspectRatio" />
+
+  <!-- Bootleg unneccesary gradient declaration | Just for our shishu bars -->
+  <java-symbol type="color" name="bootleg_accent_gradient_end_color" />
+
+  <!-- Whether device has a physical display cutout -->
+  <java-symbol type="bool" name="config_physicalDisplayCutout" />
+
+  <!-- Whether device has a big physical display cutout -->
+  <java-symbol type="bool" name="config_physicalDisplayCutoutCentered" />
+  
+    <!-- Whether device has physical tri state switch -->
+  <java-symbol type="bool" name="config_hasAlertSlider" />
+
+  <!-- The location of the devices physical tri state switch -->
+  <java-symbol type="integer" name="config_alertSliderLocation" />
+
+  <!-- Ambient Pulse Light -->
+  <java-symbol type="integer" name="config_AmbientPulseLightColor" />  
+
+  <!-- Enable face auth when swiping security view -->
+  <java-symbol type="bool" name="config_faceAuthOnSecurityView" />
+
+  <!-- Whether device supports internal audio recording -->
+  <java-symbol type="bool" name="config_hasInternalAudioRecordingSupport" />
+
+  <!-- FOD -->
+  <java-symbol type="bool" name="config_targetUsesInKernelDimming" />
+
+  <!-- Wired/BT headset focus mode -->
+  <java-symbol type="bool" name="config_deviceRingtoneFocusMode" />
+
+  <!-- SystemUI Restart -->
+  <java-symbol type="string" name="systemui_restart_title" />
+  <java-symbol type="string" name="systemui_restart_message" />
+
+  <!-- Clipboard access toast -->
+  <java-symbol type="string" name="app_clipboard_access_denied" />
+  <java-symbol type="string" name="app_clipboard_access_granted" />
+
+  <!-- DC Dimming -->
+  <java-symbol type="string" name="config_deviceDcDimmingSysfsNode" />
+
+  <!-- Pocket bridge -->
+  <java-symbol type="string" name="config_pocketBridgeSysfsInpocket" />
+
+  <!-- LiveDisplay -->
+  <java-symbol type="string" name="live_display_title" />
+  <java-symbol type="string" name="live_display_hint" />
+  <java-symbol type="string" name="live_display_auto" />
+  <java-symbol type="string" name="live_display_auto_summary" />
+  <java-symbol type="string" name="live_display_day" />
+  <java-symbol type="string" name="live_display_day_summary" />
+  <java-symbol type="string" name="live_display_night" />
+  <java-symbol type="string" name="live_display_night_summary" />
+  <java-symbol type="string" name="live_display_outdoor" />
+  <java-symbol type="string" name="live_display_outdoor_summary" />
+  <java-symbol type="drawable" name="ic_livedisplay_notif" />
+  <java-symbol type="array" name="live_display_announcement" />
+  <java-symbol type="array" name="live_display_description" />
+  <java-symbol type="array" name="live_display_drawables" />
+  <java-symbol type="array" name="live_display_entries" />
+  <java-symbol type="array" name="live_display_summaries" />
+  <java-symbol type="array" name="live_display_values" />
+  <java-symbol type="integer" name="config_dayColorTemperature" />
+  <java-symbol type="integer" name="config_nightColorTemperature" />
+  <java-symbol type="integer" name="config_outdoorAmbientLux" />
+  <java-symbol type="integer" name="config_outdoorAmbientLuxHysteresis" />
+  <java-symbol type="integer" name="config_defaultLiveDisplayMode" />
+  <java-symbol type="integer" name="config_minColorTemperature" />
+  <java-symbol type="integer" name="config_maxColorTemperature" />
+  <java-symbol type="bool" name="config_defaultAutoContrast" />
+  <java-symbol type="bool" name="config_defaultAutoOutdoorMode" />
+  <java-symbol type="bool" name="config_defaultColorEnhancement" />
+  <java-symbol type="bool" name="config_defaultCABC" />
+  <java-symbol type="bool" name="config_filterDisplayModes" />
+  <java-symbol type="bool" name="config_liveDisplayAvailable" />
+  <java-symbol type="array" name="config_displayModeMappings" />
+
+  <!-- Whether device supports variable refresh rate -->
+  <java-symbol type="bool" name="config_hasVariableRefreshRate" />
+
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="md3_surface_bg">#FDF8F6</color>
+    <color name="md3_card_bg">#FFFFFF</color>
+    <color name="md3_surface_header">#F9EBEB</color>
+    <color name="md3_card_tonal">#FCE5E4</color>
+    <color name="md3_card_stealth_bg">#DFF3E7</color>
+    <color name="md3_card_stroke">#33B91C1C</color>
+    <color name="md3_card_ripple">#22B91C1C</color>
+    <color name="md3_accent">#B91C1C</color>
+    <color name="md3_accent_stealth">#166534</color>
+    <color name="md3_on_accent">#FFFFFF</color>
+    <color name="md3_cta_fg">#FFFFFFFF</color>
+    <color name="md3_text_primary">#1C1212</color>
+    <color name="md3_text_secondary">#5E4A4A</color>
+    <color name="md3_icon_badge_bg">#B91C1C</color>
+    <color name="md3_hero_bg">#991B1B</color>
+    <color name="md3_hero_text">#FFFFFF</color>
+    <color name="md3_hero_subtext">#FDE047</color>
+</resources>

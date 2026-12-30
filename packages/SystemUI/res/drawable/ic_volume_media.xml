@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.5,3.5 V13.9 C10.9,13.55 10.2,13.35 9.45,13.35 C7.2,13.35 5.4,15.15 5.4,17.4 C5.4,19.65 7.2,21.45 9.45,21.45 C11.7,21.45 13.5,19.65 13.5,17.4 V8.0 H18.2 V3.5 H11.5 Z" />
+    <!-- Christmas Bethlehem star beside musical note -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18.0,11.6 L18.8,14.0 L21.2,14.8 L18.8,15.6 L18.0,18.0 L17.2,15.6 L14.8,14.8 L17.2,14.0 Z" />
+</vector>
