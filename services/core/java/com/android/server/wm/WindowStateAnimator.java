@@ -1087,6 +1087,13 @@ class WindowStateAnimator {
 
         setSurfaceBoundariesLocked(recoveringMemory);
 
+        if (mSurfaceController != null && w.mAttrs != null) {
+            final int blurBehind =
+                    (w.mAttrs.flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
+                            ? w.mAttrs.getBlurBehindRadius() : 0;
+            mSurfaceController.setBackgroundBlurRadius(blurBehind);
+        }
+
         if (mIsWallpaper && !w.mWallpaperVisible) {
             // Wallpaper is no longer visible and there is no wp target => hide it.
             hide("prepareSurfaceLocked");

@@ -8,7 +8,8 @@
     android:layout_gravity="bottom|center_horizontal"
     android:animateLayoutChanges="true"
     android:layout_marginBottom="@dimen/keyguard_indication_margin_bottom"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:alpha="0">
 
     <com.airbnb.lottie.LottieAnimationView
          android:id="@+id/charging_indication"

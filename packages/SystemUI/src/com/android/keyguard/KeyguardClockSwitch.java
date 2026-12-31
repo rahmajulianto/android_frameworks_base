@@ -98,6 +98,7 @@ public class KeyguardClockSwitch extends RelativeLayout {
      * Default clock.
      */
     private TextClock mClockView;
+    private IosGlassClockView mIosGlassClock;
 
     /**
      * Default clock, bold version.
@@ -200,6 +201,8 @@ public class KeyguardClockSwitch extends RelativeLayout {
     protected void onFinishInflate() {
         super.onFinishInflate();
         mClockView = findViewById(R.id.default_clock_view);
+        mIosGlassClock = findViewById(R.id.ios_glass_clock_view);
+        if (mIosGlassClock != null) mIosGlassClock.setAsKeyguardClock();
         mClockViewBold = findViewById(R.id.default_clock_view_bold);
         mSmallClockFrame = findViewById(R.id.clock_view);
         mKeyguardStatusArea = findViewById(R.id.keyguard_status_area);
@@ -348,6 +351,7 @@ public class KeyguardClockSwitch extends RelativeLayout {
      */
     public void setDarkAmount(float darkAmount) {
         mDarkAmount = darkAmount;
+        if (mIosGlassClock != null) mIosGlassClock.setDarkAmount(darkAmount);
         if (mClockPlugin != null) {
             mClockPlugin.setDarkAmount(darkAmount);
         }

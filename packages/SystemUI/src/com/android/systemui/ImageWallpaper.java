@@ -151,6 +151,10 @@ public class ImageWallpaper extends WallpaperService {
         public void onOffsetsChanged(float xOffset, float yOffset, float xOffsetStep,
                 float yOffsetStep, int xPixelOffset, int yPixelOffset) {
             if (mWorker == null) return;
+            if (!isPreview() && getDisplayContext().getDisplay().getDisplayId() == 0) {
+                com.android.systemui.qs.ios.IosLiquidGlassEngine.setWallpaperOffsets(
+                        xPixelOffset, yPixelOffset);
+            }
             mWorker.getThreadHandler().post(() -> mRenderer.updateOffsets(xOffset, yOffset));
         }
 

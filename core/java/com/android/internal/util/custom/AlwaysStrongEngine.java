@@ -147,6 +147,23 @@ public final class AlwaysStrongEngine {
         }
     }
 
+    public static boolean isModuleGuardEnabled(ContentResolver cr) {
+        if (cr == null) return true;
+        try {
+            return Settings.Global.getInt(cr, "rom_stealth_module_guard", 1) != 0;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    public static boolean isExternalPifYielded(ContentResolver cr) {
+        return isModuleGuardEnabled(cr) && isGlobalOn(cr, "rom_stealth_ext_pif_active");
+    }
+
+    public static boolean isExternalKeyboxYielded(ContentResolver cr) {
+        return isModuleGuardEnabled(cr) && isGlobalOn(cr, "rom_stealth_ext_keybox_active");
+    }
+
     /**
      * Called from Instrumentation.newApplication() with the real Application Context.
      * Does NOTHING unless Master switch is ON.
@@ -173,8 +190,9 @@ public final class AlwaysStrongEngine {
         // Apply RKP Manufacturer Auto-Match (Najip/RKP-Mfr-Auto-Match native logic)
         // for detectors, targeted apps, GSF, and non-PIF GMS/Vending processes, while
         // strictly protecting Camera, Attestation verifiers, Settings, and Root managers.
-        if (isGlobalOn(cr, KEY_RKP_MFR_ENABLED)) {
+        if (isGlobalOn(cr, KEY_RKP_MFR_ENABLED) && !isExternalKeyboxYielded(cr)) {
             boolean pifHandlesThisProcess = isGlobalOn(cr, KEY_PIF_ENABLED)
+                    && !isExternalPifYielded(cr)
                     && (isGmsUnstable || (isVending && spoofVending));
             boolean stealthSpoofed = android.app.StealthProfileHook.isSpoofed();
             if (!pifHandlesThisProcess && !stealthSpoofed && shouldApplyRkpManufacturer(cr, pkg, procName)) {
@@ -191,8 +209,16 @@ public final class AlwaysStrongEngine {
 
 
 
+        // Automatic FinaSU module guard: yield built-in PIF cleanly when an external PIF module is active
+        if (isExternalPifYielded(cr)) {
+            sProcessPropsActive = false;
+            sProcessPropOverrides = null;
+            sProcessSpoofProvider = false;
+            return;
+        }
+
         // Track spoofProvider (Basic fallback) ONLY if user explicitly turned it on AND no keybox active
-        boolean keyboxOn = isGlobalOn(cr, KEY_KEYBOX_ENABLED);
+        boolean keyboxOn = isGlobalOn(cr, KEY_KEYBOX_ENABLED) && !isExternalKeyboxYielded(cr);
         boolean spoofProviderOn = isGlobalOn(cr, KEY_SPOOF_PROVIDER);
         sProcessSpoofProvider = (isGmsUnstable || isVending)
                 && spoofProviderOn
@@ -410,6 +436,7 @@ public final class AlwaysStrongEngine {
         if (context == null) return false;
         ContentResolver cr = context.getContentResolver();
         if (!isGlobalOn(cr, KEY_ENABLED)) return false;
+        if (isExternalKeyboxYielded(cr)) return false;
         if (!isGlobalOn(cr, KEY_SPOOF_PROVIDER)) return false;
 
         String pkg = context.getPackageName();
@@ -432,6 +459,9 @@ public final class AlwaysStrongEngine {
         if (context == null || outChain == null) return;
         ContentResolver cr = context.getContentResolver();
         if (!isGlobalOn(cr, KEY_ENABLED) || !isGlobalOn(cr, KEY_KEYBOX_ENABLED)) {
+            return;
+        }
+        if (isExternalKeyboxYielded(cr)) {
             return;
         }
 
@@ -581,10 +611,22 @@ public final class AlwaysStrongEngine {
             sn = BigInteger.ONE;
         }
         byte[] serial = derTlv(0x02, sn.toByteArray());
-        byte[] issuer = entry.chain.get(0).getSubjectX500Principal().getEncoded();
+        X509Certificate issuerCert = entry.chain.get(0);
+        byte[] issuer = issuerCert.getSubjectX500Principal().getEncoded();
+        Date now = new Date();
+        Date notBefore = origLeaf.getNotBefore();
+        Date issuerNb = issuerCert.getNotBefore();
+        if (notBefore == null || (issuerNb != null && notBefore.before(issuerNb))) {
+            notBefore = (issuerNb != null && !issuerNb.after(now))
+                    ? issuerNb : new Date(now.getTime() - 3600_000L);
+        }
+        Date notAfter = origLeaf.getNotAfter();
+        if (notAfter == null || !notAfter.after(now)) {
+            notAfter = issuerCert.getNotAfter();
+        }
         byte[] validity = derTlv(0x30, concat(
-                derTime(origLeaf.getNotBefore()),
-                derTime(origLeaf.getNotAfter())));
+                derTime(notBefore),
+                derTime(notAfter)));
         byte[] subject = origLeaf.getSubjectX500Principal().getEncoded();
         byte[] spki = origLeaf.getPublicKey().getEncoded();
 
@@ -596,6 +638,18 @@ public final class AlwaysStrongEngine {
                     new byte[]{0x06, 0x03, 0x55, 0x1D, 0x0F},
                     new byte[]{0x01, 0x01, (byte) 0xFF},
                     derTlv(0x04, kuRaw))));
+        }
+        byte[] skiExt = issuerCert.getExtensionValue("2.5.29.14");
+        if (skiExt != null && skiExt.length > 0) {
+            try {
+                byte[] skiRaw = unwrapOctetString(unwrapOctetString(skiExt));
+                if (skiRaw.length > 0 && skiRaw.length <= 64) {
+                    byte[] akiVal = derTlv(0x30, derTlv(0x80, skiRaw));
+                    extsOut.write(derTlv(0x30, concat(
+                            new byte[]{0x06, 0x03, 0x55, 0x1D, 0x23},
+                            derTlv(0x04, akiVal))));
+                }
+            } catch (Throwable ignored) {}
         }
         byte[] attestOid = new byte[]{
                 0x06, 0x0A, 0x2B, 0x06, 0x01, 0x04, 0x01, (byte) 0xD6, 0x79, 0x02, 0x01, 0x11

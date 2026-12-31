@@ -31,6 +31,7 @@ import android.view.View;
 import com.android.internal.util.ArrayUtils;
 import com.android.systemui.Interpolators;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosLiquidGlassDrawable;
 import com.android.systemui.statusbar.notification.ActivityLaunchAnimator;
 
 /**
@@ -40,6 +41,7 @@ public class NotificationBackgroundView extends View {
 
     private final boolean mDontModifyCorners;
     private Drawable mBackground;
+    private IosLiquidGlassDrawable mIosGlassDrawable;
     private int mClipTopAmount;
     private int mActualHeight;
     private int mClipBottomAmount;
@@ -62,6 +64,8 @@ public class NotificationBackgroundView extends View {
         super(context, attrs);
         mDontModifyCorners = getResources().getBoolean(
                 R.bool.config_clipNotificationsToOutline);
+        mIosGlassDrawable = new IosLiquidGlassDrawable(context, IosLiquidGlassDrawable.MODE_WALLPAPER, 26f, false, 0x2E121620);
+        mIosGlassDrawable.attachHost(this);
     }
 
     @Override
@@ -102,8 +106,17 @@ public class NotificationBackgroundView extends View {
                     bottom += clipTop;
                 }
             }
-            drawable.setBounds(left, top, right, bottom);
-            drawable.draw(canvas);
+            if (mIosGlassDrawable != null) {
+                int vInset = Math.round(2.5f * getResources().getDisplayMetrics().density);
+                int cTop = top + (bottom - top > vInset * 4 ? vInset : 0);
+                int cBot = bottom - (bottom - top > vInset * 4 ? vInset : 0);
+                mIosGlassDrawable.setAlpha(mDrawableAlpha);
+                mIosGlassDrawable.setBounds(left, cTop, right, cBot);
+                mIosGlassDrawable.draw(canvas);
+            } else {
+                drawable.setBounds(left, top, right, bottom);
+                drawable.draw(canvas);
+            }
         }
     }
 

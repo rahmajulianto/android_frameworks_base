@@ -788,7 +788,9 @@ public class Clock extends TextView implements DemoMode, CommandQueue.Callbacks,
                 }
                 mCalendar.set(Calendar.MINUTE, mm);
             }
-            setText(getSmallTime());
+            setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)); /* iOS27_BOLD_CLOCK */
+        getPaint().setFakeBoldText(true);
+        setText(getSmallTime());
             setContentDescription(mContentDescriptionFormat.format(mCalendar.getTime()));
         }
     }

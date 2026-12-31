@@ -89,6 +89,9 @@ import com.android.systemui.plugins.qs.QS;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController.StateListener;
 import com.android.systemui.qs.QSFragment;
+import com.android.systemui.qs.ios.IosNotificationCurtainView;
+import com.android.systemui.qs.ios.IosLiquidGlassEngine;
+import com.android.systemui.statusbar.notification.stack.StackScrollAlgorithm;
 import com.android.systemui.statusbar.CommandQueue;
 import com.android.systemui.statusbar.FlingAnimationUtils;
 import com.android.systemui.statusbar.GestureRecorder;
@@ -248,6 +251,7 @@ public class NotificationPanelView extends PanelView implements
     protected FrameLayout mQsFrame;
     @VisibleForTesting
     protected KeyguardStatusView mKeyguardStatusView;
+    private IosNotificationCurtainView mIosNcCurtain;
     protected NotificationsQuickSettingsContainer mNotificationContainerParent;
     protected NotificationStackScrollLayout mNotificationStackScroller;
     private boolean mAnimateNextPositionUpdate;
@@ -307,6 +311,7 @@ public class NotificationPanelView extends PanelView implements
     private boolean mBlockTouches;
     // Used for two finger gesture as well as accessibility shortcut to QS.
     private boolean mQsExpandImmediate;
+    private boolean mDirectControls;
     private boolean mTwoFingerQsExpandPossible;
 
     /**
@@ -468,7 +473,7 @@ public class NotificationPanelView extends PanelView implements
     private boolean mAllowExpandForSmallExpansion;
     private Runnable mExpandAfterLayoutRunnable;
 
-    private int mOneFingerQuickSettingsIntercept;
+    private int mOneFingerQuickSettingsIntercept = 1;
     private int mQsSmartPullDown;
 
     /**
@@ -569,6 +574,11 @@ public class NotificationPanelView extends PanelView implements
         super.onFinishInflate();
         mKeyguardStatusBar = findViewById(R.id.keyguard_header);
         mKeyguardStatusView = findViewById(R.id.keyguard_status_view);
+        mIosNcCurtain = new IosNotificationCurtainView(getContext());
+        mIosNcCurtain.setVisibility(View.GONE);
+        addView(mIosNcCurtain, 0, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
 
         KeyguardClockSwitch keyguardClockSwitch = findViewById(R.id.keyguard_clock_container);
         mBigClockContainer = findViewById(R.id.big_clock_container);
@@ -634,7 +644,7 @@ public class NotificationPanelView extends PanelView implements
     @Override
     protected void loadDimens() {
         super.loadDimens();
-        mFlingAnimationUtils = new FlingAnimationUtils(getContext(), 0.4f);
+        mFlingAnimationUtils = new FlingAnimationUtils(getContext(), 0.32f);
         mStatusBarMinHeight = getResources().getDimensionPixelSize(
                 com.android.internal.R.dimen.status_bar_height);
         mQsPeekHeight = getResources().getDimensionPixelSize(R.dimen.qs_peek_height);
@@ -1112,6 +1122,10 @@ public class NotificationPanelView extends PanelView implements
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && mQsExpanded
+                && mBarState == StatusBarState.SHADE && !mKeyguardShowing) {
+            mDirectControls = true;
+        }
         if (mBlockTouches || mQsFullyExpanded && mQs.onInterceptTouchEvent(event)) {
             return false;
         }
@@ -1132,6 +1146,9 @@ public class NotificationPanelView extends PanelView implements
             return true;
         }
 
+        if (mDirectControls && mBarState == StatusBarState.SHADE) {
+            return super.onInterceptTouchEvent(event);
+        }
         if (!isFullyCollapsed() && onQsIntercept(event)) {
             return true;
         }
@@ -1382,6 +1399,7 @@ public class NotificationPanelView extends PanelView implements
     }
 
     private boolean handleQsTouch(MotionEvent event) {
+        if (mDirectControls && !isFullyCollapsed()) return false;
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN && getExpandedFraction() == 1f
                 && mBarState != StatusBarState.KEYGUARD && !mQsExpanded
@@ -1408,11 +1426,18 @@ public class NotificationPanelView extends PanelView implements
             mConflictingQsExpansionGesture = false;
         }
         if (action == MotionEvent.ACTION_DOWN && isFullyCollapsed()
+                && mBarState == StatusBarState.SHADE && !mDozing && !mKeyguardShowing
+                && !mStatusBar.isBouncerShowing() && !mHeadsUpTouchHelper.isTrackingHeadsUp()) {
+            IosLiquidGlassEngine.get(getContext()).beginCapture();
+        }
+        if (action == MotionEvent.ACTION_DOWN && isFullyCollapsed()
                 && mQsExpansionEnabled && !isQSEventBlocked()) {
             mTwoFingerQsExpandPossible = true;
         }
         if (mTwoFingerQsExpandPossible && isOpenQsEvent(event)
                 && event.getY(event.getActionIndex()) < mStatusBarMinHeight) {
+            mDirectControls = mBarState == StatusBarState.SHADE;
+
             MetricsLogger.count(mContext, COUNTER_PANEL_OPEN_QS, 1);
             mQsExpandImmediate = true;
             mNotificationStackScroller.setShouldShowShelfOnly(true);
@@ -1449,24 +1474,9 @@ public class NotificationPanelView extends PanelView implements
 
         final float w = getMeasuredWidth();
         final float x = event.getX();
-        float region = w * 1.f / 4.f; // TODO overlay region fraction?
-        boolean showQsOverride = false;
-
-        switch (mOneFingerQuickSettingsIntercept) {
-            case 1: // Right side pulldown
-                showQsOverride = isLayoutRtl() ? x < region : w - region < x;
-                break;
-            case 2: // Left side pulldown
-                showQsOverride = isLayoutRtl() ? w - region < x : x < region;
-                break;
-        }
-        showQsOverride &= mBarState == StatusBarState.SHADE;
-
-        if (mQsSmartPullDown == 1 && !hasActiveClearableNotifications()
-                || mQsSmartPullDown == 2 && !mStatusBar.hasActiveOngoingNotifications()
-                || mQsSmartPullDown == 3 && !mStatusBar.hasActiveVisibleNotifications()) {
-                showQsOverride = true;
-        }
+        boolean showQsOverride = action == MotionEvent.ACTION_DOWN && w > 0
+                && x >= w * 0.65f && mBarState == StatusBarState.SHADE
+                && !mAccessibilityManager.isTouchExplorationEnabled();
 
         return twoFingerDrag || showQsOverride || stylusButtonClickDrag || mouseButtonClickDrag;
     }
@@ -1478,8 +1488,8 @@ public class NotificationPanelView extends PanelView implements
             mQsTracking = true;
             onQsExpansionStarted();
             mInitialHeightOnTouch = mQsExpansionHeight;
-            mInitialTouchY = event.getX();
-            mInitialTouchX = event.getY();
+            mInitialTouchY = event.getY();
+            mInitialTouchX = event.getX();
 
             // If we interrupt an expansion gesture here, make sure to update the state correctly.
             notifyExpandingFinished();
@@ -1704,6 +1714,8 @@ public class NotificationPanelView extends PanelView implements
         setKeyguardBottomAreaVisibility(statusBarState, goingToFullShade);
 
         mBarState = statusBarState;
+        IosLiquidGlassEngine.get(getContext()).setUnlocked(statusBarState == StatusBarState.SHADE);
+        if (statusBarState == StatusBarState.KEYGUARD) { if (mNotificationStackScroller != null) mNotificationStackScroller.resetIosStack(); }
         mKeyguardShowing = keyguardShowing;
         mKeyguardOrShadeShowing = keyguardOrShadeShowing;
 
@@ -1968,7 +1980,12 @@ public class NotificationPanelView extends PanelView implements
     protected void updateQsExpansion() {
         if (mQs == null) return;
         float qsExpansionFraction = getQsExpansionFraction();
-        mQs.setQsExpansion(qsExpansionFraction, getHeaderTranslation());
+        float headerY = mDirectControls ? 0f : getHeaderTranslation();
+        if (!mDirectControls && mBarState == StatusBarState.SHADE && qsExpansionFraction == 0f
+                && !mExpandingFromHeadsUp) {
+            headerY = (getExpandedFraction() - 1f) * getHeight();
+        }
+        mQs.setQsExpansion(qsExpansionFraction, headerY);
         mNotificationStackScroller.setQsExpansionFraction(qsExpansionFraction);
     }
 
@@ -2157,7 +2174,7 @@ public class NotificationPanelView extends PanelView implements
      * @return Whether we should intercept a gesture to open Quick Settings.
      */
     private boolean shouldQuickSettingsIntercept(float x, float y, float yDiff) {
-        if (!mQsExpansionEnabled || mCollapsedOnDown || isQSEventBlocked()
+        if (mDirectControls || !mQsExpansionEnabled || mCollapsedOnDown || isQSEventBlocked()
                 || (mKeyguardShowing && mKeyguardBypassController.getBypassEnabled())) {
             return false;
         }
@@ -2228,6 +2245,11 @@ public class NotificationPanelView extends PanelView implements
 
     @Override
     protected void onHeightUpdated(float expandedHeight) {
+        if (mDirectControls && mBarState != StatusBarState.SHADE) {
+            mDirectControls = false;
+            com.android.systemui.qs.ios.IosLiquidGlassEngine.get(getContext()).endCapture();
+        }
+        updateIosNcCurtain(expandedHeight);
         if (!mQsExpanded || mQsExpandImmediate || mIsExpanding && mQsExpandedWhenExpandingStarted) {
             // Updating the clock position will set the top padding which might
             // trigger a new panel height and re-position the clock.
@@ -2239,10 +2261,12 @@ public class NotificationPanelView extends PanelView implements
                 positionClockAndNotifications();
             }
         }
-        if (mQsExpandImmediate || mQsExpanded && !mQsTracking && mQsExpansionAnimator == null
+        if (mDirectControls || mQsExpandImmediate || mQsExpanded && !mQsTracking && mQsExpansionAnimator == null
                 && !mQsExpansionFromOverscroll) {
             float t;
-            if (mKeyguardShowing) {
+            if (mDirectControls) {
+                t = getExpandedFraction();
+            } else if (mKeyguardShowing) {
 
                 // On Keyguard, interpolate the QS expansion linearly to the panel expansion
                 t = expandedHeight / (getMaxPanelHeight());
@@ -2490,6 +2514,7 @@ public class NotificationPanelView extends PanelView implements
         mNotificationStackScroller.onExpansionStarted();
         mIsExpanding = true;
         mQsExpandedWhenExpandingStarted = mQsFullyExpanded;
+
         if (mQsExpanded) {
             onQsExpansionStarted();
         }
@@ -2524,6 +2549,11 @@ public class NotificationPanelView extends PanelView implements
             });
         } else {
             setListening(true);
+        }
+        if (isFullyCollapsed()) {
+            mDirectControls = false;
+            if (mBarState == StatusBarState.SHADE) mNotificationStackScroller.setVisibility(View.VISIBLE);
+            com.android.systemui.qs.ios.IosLiquidGlassEngine.get(getContext()).endCapture();
         }
         mQsExpandImmediate = false;
         mNotificationStackScroller.setShouldShowShelfOnly(false);
@@ -2575,7 +2605,7 @@ public class NotificationPanelView extends PanelView implements
     protected void onTrackingStarted() {
         mFalsingManager.onTrackingStarted(mStatusBar.isKeyguardCurrentlySecure());
         super.onTrackingStarted();
-        if (mQsFullyExpanded) {
+        if (mQsFullyExpanded || mDirectControls) {
             mQsExpandImmediate = true;
             mNotificationStackScroller.setShouldShowShelfOnly(true);
         }
@@ -3789,4 +3819,43 @@ public class NotificationPanelView extends PanelView implements
     public void setQsQuickPulldown(int mode) {
         mOneFingerQuickSettingsIntercept = mode;
     }
+
+    private void updateIosNcCurtain(float expandedHeight) {
+        if (mIosNcCurtain == null) return;
+        boolean ccActive = mDirectControls || mQsExpanded || mQsExpandImmediate
+                || mQsExpansionHeight > (mQsMinExpansionHeight + 2f);
+        // Prevent any 1-frame notification stack flash when swiping right into Control Center
+        if (mNotificationStackScroller != null && mBarState == StatusBarState.SHADE) {
+            int wantVis = ccActive ? View.INVISIBLE : View.VISIBLE;
+            if (mNotificationStackScroller.getVisibility() != wantVis) {
+                mNotificationStackScroller.setVisibility(wantVis);
+            }
+        }
+        boolean showNcCurtain = (mBarState == StatusBarState.SHADE)
+                && !ccActive
+                && expandedHeight > 2f
+                && (!mHeadsUpManager.hasPinnedHeadsUp() || mIsExpanding || getExpandedFraction() > 0.08f);
+        if (mBarState == StatusBarState.SHADE && !mKeyguardShowing && mKeyguardStatusBar != null) {
+            // Reuse the cutout-aware carrier and live status icons above the curtain.
+            boolean showIcons = showNcCurtain && !mDozing && !mExpandingFromHeadsUp;
+            int visibility = showIcons ? View.VISIBLE : View.INVISIBLE;
+            if (mKeyguardStatusBar.getVisibility() != visibility) {
+                mKeyguardStatusBar.setVisibility(visibility);
+            }
+            mKeyguardStatusBar.setAlpha(showIcons
+                    ? MathUtils.saturate((getExpandedFraction() - 0.65f) / 0.35f) : 1f);
+        }
+        if (showNcCurtain) {
+            if (mIosNcCurtain.getVisibility() != View.VISIBLE) {
+                mIosNcCurtain.prepareForOpen();
+                mIosNcCurtain.setVisibility(View.VISIBLE);
+            }
+            mIosNcCurtain.setReveal(MathUtils.saturate(getExpandedFraction()));
+        } else if (mIosNcCurtain.getVisibility() != View.GONE) {
+            mIosNcCurtain.setReveal(0f);
+            mIosNcCurtain.setLayerType(View.LAYER_TYPE_NONE, null);
+            mIosNcCurtain.setVisibility(View.GONE);
+        }
+    }
+
 }

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_enabled="false"
-          android:color="#33888888" />
+          android:state_checked="true"
+          android:color="#FF34C759"
+          android:alpha="0.42" />
+    <item android:state_enabled="false"
+          android:color="?attr/colorForeground"
+          android:alpha="0.12" />
     <item android:state_checked="true"
-          android:color="#FFB91C1C" />
-    <item android:color="#55166534" />
+          android:color="#FF34C759" />
+    <item android:color="?attr/colorForeground"
+          android:alpha="0.20" />
 </selector>

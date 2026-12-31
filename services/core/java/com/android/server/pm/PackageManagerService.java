@@ -4612,10 +4612,8 @@ public class PackageManagerService extends IPackageManager.Stub
         }
         /* rom_stealth_pms_filter_app */
         // ROM Stealth: hide root/stealth packages and third-party ACCESS_MOCK_LOCATION apps
-        if (UserHandle.getAppId(callingUid) >= Process.FIRST_APPLICATION_UID) {
-            if (android.os.RomStealth.BAKASU_MANAGER_PKG.equals(ps.name)) {
-                return true;
-            }
+        if (UserHandle.getAppId(callingUid) >= Process.FIRST_APPLICATION_UID
+                && !android.os.RomStealth.BAKASU_MANAGER_PKG.equals(ps.name)) {
             if (android.os.RomStealth.isAlwaysHiddenRomPackage(ps.name)
                     && !isCallerSystemAppLPr(callingUid)) {
                 return true;

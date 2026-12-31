@@ -23,9 +23,6 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Shader;
-import android.graphics.RectF;
-import android.graphics.LinearGradient;
 import android.graphics.drawable.Drawable;
 import android.provider.Settings;
 import android.util.AttributeSet;
@@ -70,56 +67,16 @@ public class NavigationHandle extends View implements ButtonInterface {
         setFocusable(false);
     }
 
-    private final RectF mPillRect = new RectF();
-    private final Paint mCandyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mSheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private int mCachedPillW = -1;
-    private int mCachedPillH = -1;
-    private int mCachedPillY = -1;
-
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
 
-        final int navHeight = getHeight();
-        final int height = mRadius * 2;
-        final int width = getWidth();
-        if (width <= 0 || height <= 0) return;
-        final int y = (navHeight - mBottom - height);
-
-        if (width != mCachedPillW || height != mCachedPillH || y != mCachedPillY) {
-            mCachedPillW = width;
-            mCachedPillH = height;
-            mCachedPillY = y;
-            mPillRect.set(0f, y, width, y + height);
-            final float period = Math.max(26f, height * 4.2f);
-            final int[] colors = new int[] {
-                0xFFD62828, 0xFFD62828,
-                0xFFF5C542, 0xFFFFFFFF, 0xFFFFFFFF,
-                0xFF1E7A44, 0xFF1E7A44,
-                0xFFF5C542, 0xFFFFFFFF, 0xFFD62828
-            };
-            final float[] stops = new float[] {
-                0.00f, 0.28f,
-                0.31f, 0.34f, 0.54f,
-                0.57f, 0.78f,
-                0.81f, 0.85f, 1.00f
-            };
-            mCandyPaint.setShader(new LinearGradient(
-                    0f, y + height, period * 0.72f, y - period * 0.28f,
-                    colors, stops, Shader.TileMode.REPEAT));
-            mSheenPaint.setShader(new LinearGradient(
-                    0f, y, 0f, y + height,
-                    0x55FFFFFF, 0x22000000, Shader.TileMode.CLAMP));
-            mRimPaint.setStyle(Paint.Style.STROKE);
-            mRimPaint.setStrokeWidth(1.5f);
-        }
-
-        canvas.drawRoundRect(mPillRect, mRadius, mRadius, mCandyPaint);
-        canvas.drawRoundRect(mPillRect, mRadius, mRadius, mSheenPaint);
-        mRimPaint.setColor(mDarkIntensity > 0.5f ? 0x997F1D1D : 0xCCF5C542);
-        canvas.drawRoundRect(mPillRect, mRadius, mRadius, mRimPaint);
+        // Draw that bar
+        int navHeight = getHeight();
+        int height = mRadius * 2;
+        int width = getWidth();
+        int y = (navHeight - mBottom - height);
+        canvas.drawRoundRect(0, y, width, y + height, mRadius, mRadius, mPaint);
     }
 
     @Override

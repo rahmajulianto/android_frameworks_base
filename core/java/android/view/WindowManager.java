@@ -2246,6 +2246,24 @@ public interface WindowManager extends ViewManager {
          */
         public float dimAmount = 1.0f;
 
+        private int mBlurBehindRadius = 0;
+
+        /**
+         * Blurs the screen behind this window when {@link #FLAG_BLUR_BEHIND} is set.
+         * @hide
+         */
+        public void setBlurBehindRadius(int blurBehindRadius) {
+            mBlurBehindRadius = Math.max(0, blurBehindRadius);
+        }
+
+        /**
+         * Returns the blur behind radius in pixels.
+         * @hide
+         */
+        public int getBlurBehindRadius() {
+            return mBlurBehindRadius;
+        }
+
         /**
          * Default value for {@link #screenBrightness} and {@link #buttonBrightness}
          * indicating that the brightness value is not overridden for this window
@@ -2787,6 +2805,7 @@ public interface WindowManager extends ViewManager {
             TextUtils.writeToParcel(accessibilityTitle, out, parcelableFlags);
             out.writeInt(mColorMode);
             out.writeLong(hideTimeoutMilliseconds);
+            out.writeInt(mBlurBehindRadius);
         }
 
         public static final @android.annotation.NonNull Parcelable.Creator<LayoutParams> CREATOR
@@ -2843,6 +2862,7 @@ public interface WindowManager extends ViewManager {
             accessibilityTitle = TextUtils.CHAR_SEQUENCE_CREATOR.createFromParcel(in);
             mColorMode = in.readInt();
             hideTimeoutMilliseconds = in.readLong();
+            mBlurBehindRadius = in.readInt();
         }
 
         @SuppressWarnings({"PointlessBitwiseExpression"})
@@ -3073,6 +3093,11 @@ public interface WindowManager extends ViewManager {
             if (mColorMode != o.mColorMode) {
                 mColorMode = o.mColorMode;
                 changes |= COLOR_MODE_CHANGED;
+            }
+
+            if (mBlurBehindRadius != o.mBlurBehindRadius) {
+                mBlurBehindRadius = o.mBlurBehindRadius;
+                changes |= FLAGS_CHANGED;
             }
 
             // This can't change, it's only set at window creation time.

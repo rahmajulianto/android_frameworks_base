@@ -64,6 +64,7 @@ import com.android.systemui.plugins.DarkIconDispatcher;
 import com.android.systemui.plugins.DarkIconDispatcher.DarkReceiver;
 import com.android.systemui.settings.CurrentUserTracker;
 import com.android.systemui.statusbar.phone.StatusBarIconController;
+import com.android.systemui.statusbar.IosBatteryDrawable;
 import com.android.systemui.statusbar.policy.BatteryController;
 import com.android.systemui.statusbar.policy.BatteryController.BatteryStateChangeCallback;
 import com.android.systemui.statusbar.policy.ConfigurationController;
@@ -111,6 +112,7 @@ public class BatteryMeterView extends LinearLayout implements
     private final ThemedBatteryDrawable mThemedDrawable;
     private final RLandscapeBatteryDrawable mRLandscapeDrawable;
     private final LandscapeBatteryDrawable mLandscapeDrawable;
+    private final IosBatteryDrawable mIosBatteryDrawable;
     private final RLandscapeBatteryDrawableStyleA mRLandscapeDrawableStyleA;
     private final LandscapeBatteryDrawableStyleA mLandscapeDrawableStyleA;
     private final RLandscapeBatteryDrawableStyleB mRLandscapeDrawableStyleB;
@@ -167,6 +169,7 @@ public class BatteryMeterView extends LinearLayout implements
         mThemedDrawable = new ThemedBatteryDrawable(context, frameColor);
         mRLandscapeDrawable = new RLandscapeBatteryDrawable(context, frameColor);
         mLandscapeDrawable = new LandscapeBatteryDrawable(context, frameColor);
+        mIosBatteryDrawable = new IosBatteryDrawable(context);
         mRLandscapeDrawableStyleA = new RLandscapeBatteryDrawableStyleA(context, frameColor);
         mLandscapeDrawableStyleA = new LandscapeBatteryDrawableStyleA(context, frameColor);
         mRLandscapeDrawableStyleB = new RLandscapeBatteryDrawableStyleB(context, frameColor);
@@ -352,6 +355,7 @@ public class BatteryMeterView extends LinearLayout implements
             mThemedDrawable.setBatteryLevel(mLevel);
             mRLandscapeDrawable.setBatteryLevel(mLevel);
             mLandscapeDrawable.setBatteryLevel(mLevel);
+            mIosBatteryDrawable.setBatteryLevel(mLevel);
             mRLandscapeDrawableStyleA.setBatteryLevel(mLevel);
             mLandscapeDrawableStyleA.setBatteryLevel(mLevel);
             mRLandscapeDrawableStyleB.setBatteryLevel(mLevel);
@@ -364,6 +368,8 @@ public class BatteryMeterView extends LinearLayout implements
             mThemedDrawable.setCharging(mCharging);
             mRLandscapeDrawable.setCharging(mCharging);
             mLandscapeDrawable.setCharging(mCharging);
+            mIosBatteryDrawable.setCharging(mCharging);
+            scaleBatteryMeterViews();
             mRLandscapeDrawableStyleA.setCharging(mCharging);
             mLandscapeDrawableStyleA.setCharging(mCharging);
             mRLandscapeDrawableStyleB.setCharging(mCharging);
@@ -381,6 +387,7 @@ public class BatteryMeterView extends LinearLayout implements
         mThemedDrawable.setPowerSaveEnabled(isPowerSave);
         mRLandscapeDrawable.setPowerSaveEnabled(isPowerSave);
         mLandscapeDrawable.setPowerSaveEnabled(isPowerSave);
+        mIosBatteryDrawable.setPowerSaveEnabled(isPowerSave);
         mRLandscapeDrawableStyleA.setPowerSaveEnabled(isPowerSave);
         mLandscapeDrawableStyleA.setPowerSaveEnabled(isPowerSave);
         mRLandscapeDrawableStyleB.setPowerSaveEnabled(isPowerSave);
@@ -459,6 +466,14 @@ public class BatteryMeterView extends LinearLayout implements
                 mShowBatteryPercent == BATTERY_PERCENT_SHOW_INSIDE;
         final boolean drawPercentOnly = mShowPercentMode == MODE_ESTIMATE ||
                 mShowPercentMode == MODE_ON || mShowBatteryPercent == BATTERY_PERCENT_SHOW_OUTSIDE;
+        if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE) {
+            removeBatteryPercentView();
+            mIosBatteryDrawable.setShowPercent(drawPercentInside);
+            scaleBatteryMeterViews();
+            updatePercentText();
+            return;
+        }
+        mIosBatteryDrawable.setShowPercent(true);
         if (!(!mIsQsHeader && mBatteryStyle == BATTERY_STYLE_HIDDEN)
                 && drawPercentOnly && (!drawPercentInside || mCharging)) {
             mThemedDrawable.setShowPercent(false);
@@ -565,7 +580,11 @@ public class BatteryMeterView extends LinearLayout implements
         int batteryWidth;
         int batteryHeight;
 
-        if (mBatteryStyle == BATTERY_STYLE_RLANDSCAPE ||mBatteryStyle == BATTERY_STYLE_LANDSCAPE) {
+        if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE) {
+            float d = res.getDisplayMetrics().density;
+            batteryWidth = Math.round(30f * d);
+            batteryHeight = Math.round(14.5f * d);
+        } else if (mBatteryStyle == BATTERY_STYLE_RLANDSCAPE) {
             batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_landscape_default);
             batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_landscape_default);
         } else if (mBatteryStyle == BATTERY_STYLE_RLANDSCAPE_STYLE_A || mBatteryStyle == BATTERY_STYLE_LANDSCAPE_STYLE_A
@@ -605,7 +624,7 @@ public class BatteryMeterView extends LinearLayout implements
             mBatteryIconView.setImageDrawable(mRLandscapeDrawable);
             break;
             case BATTERY_STYLE_LANDSCAPE:
-            mBatteryIconView.setImageDrawable(mLandscapeDrawable);
+            mBatteryIconView.setImageDrawable(mIosBatteryDrawable);
             break;
             case BATTERY_STYLE_RLANDSCAPE_STYLE_A:
             mBatteryIconView.setImageDrawable(mRLandscapeDrawableStyleA);
@@ -646,6 +665,7 @@ public class BatteryMeterView extends LinearLayout implements
         mThemedDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
         mRLandscapeDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
         mLandscapeDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
+        mIosBatteryDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
         mRLandscapeDrawableStyleA.setColors(foregroundColor, backgroundColor, singleToneColor);
         mLandscapeDrawableStyleA.setColors(foregroundColor, backgroundColor, singleToneColor);
         mRLandscapeDrawableStyleB.setColors(foregroundColor, backgroundColor, singleToneColor);

@@ -14,6 +14,6 @@
         android:fillColor="#D9FFFFFF"
         android:pathData="M4.2,14.8 C2.6,14.6 2.2,16.0 3.7,16.8 Z M19.8,14.8 C21.4,14.6 21.8,16.0 20.3,16.8 Z M7.0,18.9 C6.1,20.3 7.3,21.4 8.7,20.2 Z M17.0,18.9 C17.9,20.3 16.7,21.4 15.3,20.2 Z" />
     <path
-        android:fillColor="#FFF6C945"
+        android:fillColor="@color/nad58_qs_footer_accent_fg"
         android:pathData="M12,19.4 m-1.35,0 a1.35,1.35 0 1,0 2.7,0 a1.35,1.35 0 1,0 -2.7,0" />
 </vector>

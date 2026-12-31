@@ -40,6 +40,12 @@ import java.util.List;
  * .stack.StackScrollState}
  */
 public class StackScrollAlgorithm {
+    public static volatile boolean sIosLockStackExpanded = false;
+    public static volatile boolean sIosQsExpanded = false;
+    public static void setIosLockStackExpanded(boolean expanded) {
+        sIosLockStackExpanded = expanded;
+        com.android.keyguard.IosGlassClockView.setKeyguardCompact(expanded, true);
+    }
 
     static final boolean ANCHOR_SCROLLING = false;
 
@@ -101,6 +107,7 @@ public class StackScrollAlgorithm {
         updatePositionsForState(algorithmState, ambientState);
 
         updateZValuesForState(algorithmState, ambientState);
+        applyIosCollapsedLockStackIfNeeded(algorithmState, ambientState);
 
         updateHeadsUpStates(algorithmState, ambientState);
         updatePulsingStates(algorithmState, ambientState);
@@ -751,4 +758,31 @@ public class StackScrollAlgorithm {
          */
         boolean beginsSection(View view);
     }
+
+    float mStackProgress;
+    private void applyIosCollapsedLockStackIfNeeded(StackScrollAlgorithmState state,
+            AmbientState ambient) {
+        if (!ambient.isOnKeyguard() || ambient.isDozing() || sIosQsExpanded
+                || mStackProgress >= 1f) return;
+        float d = mHostView.getResources().getDisplayMetrics().density;
+        int screen = mHostView.getResources().getDisplayMetrics().heightPixels;
+        float q = 1f - mStackProgress;
+        int depth = 0;
+        float bottom = screen * 0.775f;
+        for (int i = 0; i < state.visibleChildren.size(); i++) {
+            ExpandableView row = state.visibleChildren.get(i);
+            if (!(row instanceof ExpandableNotificationRow) || row.mustStayOnScreen()) continue;
+            ExpandableViewState st = row.getViewState();
+            float peek = depth == 0 ? 0f : depth == 1 ? 34f : 64f;
+            float y = bottom + peek * d - st.height;
+            st.yTranslation += q * (y - st.yTranslation);
+            st.scaleX = 1f - q * Math.min(3, depth) * 0.065f;
+            st.scaleY = 1f - q * Math.min(3, depth) * 0.03f;
+            st.alpha *= 1f - q * (depth >= 3 ? 1f : depth * 0.16f);
+            st.zTranslation += q * (Math.max(0, 3 - depth) * 3f * d - st.zTranslation);
+            if (depth >= 3 && mStackProgress == 0f) st.hidden = true;
+            depth++;
+        }
+    }
+
 }

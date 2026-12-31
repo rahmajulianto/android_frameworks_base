@@ -127,6 +127,10 @@ public final class SurfaceControl implements Parcelable {
             int l, int t, int r, int b);
     private static native void nativeSetCornerRadius(long transactionObj, long nativeObject,
             float cornerRadius);
+    private static native void nativeSetBackgroundBlurRadius(long transactionObj, long nativeObject,
+            int blurRadius);
+    private static native void nativeSetBlurRegions(long transactionObj, long nativeObject,
+            float[][] regions, int length);
     private static native void nativeSetLayerStack(long transactionObj, long nativeObject,
             int layerStack);
 
@@ -1305,6 +1309,19 @@ public final class SurfaceControl implements Parcelable {
     }
 
     /**
+     * Sets the background blur radius behind this {@link SurfaceControl} in pixels.
+     *
+     * @param blurRadius Blur radius in pixels (0 disables background blur).
+     * @hide
+     */
+    public void setBackgroundBlurRadius(int blurRadius) {
+        checkNotReleased();
+        synchronized (SurfaceControl.class) {
+            sGlobalTransaction.setBackgroundBlurRadius(this, blurRadius);
+        }
+    }
+
+    /**
      * @hide
      */
     public void setLayerStack(int layerStack) {
@@ -2363,6 +2380,28 @@ public final class SurfaceControl implements Parcelable {
             sc.checkNotReleased();
             nativeSetCornerRadius(mNativeObject, sc.mNativeObject, cornerRadius);
 
+            return this;
+        }
+
+        /**
+         * Blurs the content behind {@code sc} by {@code radius} pixels.
+         * @hide
+         */
+        public Transaction setBackgroundBlurRadius(SurfaceControl sc, int radius) {
+            sc.checkNotReleased();
+            nativeSetBackgroundBlurRadius(mNativeObject, sc.mNativeObject, Math.max(0, radius));
+            return this;
+        }
+
+        /**
+         * Blurs specific rounded-rectangle regions behind {@code sc}.
+         * Each entry is a 10-float row: {radius, alpha, left, top, right, bottom, rTL, rTR, rBL, rBR}.
+         * @hide
+         */
+        public Transaction setBlurRegions(SurfaceControl sc, float[][] regions) {
+            sc.checkNotReleased();
+            nativeSetBlurRegions(mNativeObject, sc.mNativeObject, regions,
+                    regions != null ? regions.length : 0);
             return this;
         }
 

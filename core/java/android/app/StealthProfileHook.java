@@ -343,8 +343,7 @@ public final class StealthProfileHook {
     }
 
     public static String getSpoofedDrmPropertyString(String propertyName, String orig) {
-        if (!sEnrolled || propertyName == null) return orig;
-        if ("securityLevel".equals(propertyName)) return "L1";
+        // Preserve native AMediaDrm parity (do not override securityLevel to L1 when NDK returns L3).
         return orig;
     }
 
@@ -1407,7 +1406,7 @@ public final class StealthProfileHook {
         }
         if (sHideApplist && !pkg.equals(sActivePkg) &&
             (pkg.contains("stealthprofiles") || pkg.contains("magisk") ||
-             pkg.contains("resukisu") || pkg.contains("bakasu") ||
+             pkg.contains("resukisu") || pkg.contains("bakasu") || pkg.contains("finasu") || "me.yuki.fina".equals(pkg) || "me.yuki.fina.pr".equals(pkg) ||
              pkg.contains("lsposed") || pkg.contains("xposed") ||
              android.os.RomStealth.isDefaultHiddenMockPackage(pkg))) {
             pi.packageName = "com.android.hidden";
@@ -1707,42 +1706,38 @@ public final class StealthProfileHook {
             return;
         }
         String confPath = "/data/data/" + packageName + "/.stealth_profile.conf";
-        File cf = new File(confPath);
         Map<String, String> map = new HashMap<>();
         boolean fromKernelPrctl = false;
-        if (!cf.exists() || !cf.canRead()) {
-            // Isolated AppZygote / isolatedProcess services (UID 90000-99999) cannot read /data/data/<pkg>/
-            // directly. Pull the owner profile config via kernel prctl(0x53544C54U) so isolated SDKs
-            // receive the exact same spoofed identity as the main process without relaxing SELinux.
-            if (Process.isIsolated()) {
-                String kconf = null;
-                try {
-                    kconf = android.os.SystemProperties.readStealthKernelConf();
-                } catch (Throwable ignored) {}
-                if (!TextUtils.isEmpty(kconf)) {
-                    for (String line : kconf.split("\n")) {
-                        int eq = line.indexOf('=');
-                        if (eq > 0) {
-                            map.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
-                        }
-                    }
-                    fromKernelPrctl = !map.isEmpty();
+        // Read pre-cached profile config from kernel RAM via prctl(0x53544C54U) first for all
+        // user app processes (ordinary and isolated) to avoid pre-AppComponentFactory disk read I/O.
+        String kconf = null;
+        try {
+            kconf = android.os.SystemProperties.readStealthKernelConf();
+        } catch (Throwable ignored) {}
+        if (!TextUtils.isEmpty(kconf)) {
+            for (String line : kconf.split("\n")) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    map.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
                 }
-                if (!fromKernelPrctl) {
-                    sEnrolled = true;
-                    sStock = true;
-                    sHideApplist = true;
-                    sStrictApplist = true;
-                    sHideMock = true;
-                    sClipGuard = true;
-                    sIsolateStorage = true;
-                    return;
-                }
-            } else {
-                return;
             }
+            fromKernelPrctl = !map.isEmpty();
         }
         if (!fromKernelPrctl) {
+            if (Process.isIsolated()) {
+                sEnrolled = true;
+                sStock = true;
+                sHideApplist = true;
+                sStrictApplist = true;
+                sHideMock = true;
+                sClipGuard = true;
+                sIsolateStorage = true;
+                return;
+            }
+            File cf = new File(confPath);
+            if (!cf.exists() || !cf.canRead()) {
+                return;
+            }
             try (BufferedReader br = new BufferedReader(new FileReader(cf))) {
                 String line;
                 while ((line = br.readLine()) != null) {

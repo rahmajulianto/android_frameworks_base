@@ -23,9 +23,9 @@
     android:layout_height="wrap_content"
     android:minHeight="?android:attr/listPreferredItemHeightSmall"
     android:gravity="center_vertical"
-    android:background="@drawable/md3_pref_card_bg"
-    android:paddingStart="4dp"
-    android:paddingEnd="4dp"
+    android:background="@android:color/transparent"
+    android:paddingStart="0dp"
+    android:paddingEnd="0dp"
     android:clipToPadding="false">
 
     <LinearLayout
@@ -35,15 +35,15 @@
         android:background="?android:attr/selectableItemBackground"
         android:gravity="start|center_vertical"
         android:clipToPadding="false"
-        android:paddingStart="?android:attr/listPreferredItemPaddingStart"
-        android:paddingEnd="?android:attr/listPreferredItemPaddingEnd">
+        android:paddingStart="0dp"
+        android:paddingEnd="0dp">
 
         <LinearLayout
             android:id="@+id/icon_frame"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="start|center_vertical"
-            android:minWidth="56dp"
+            android:minWidth="0dp"
             android:orientation="horizontal"
             android:clipToPadding="false"
             android:paddingTop="4dp"
@@ -60,8 +60,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:paddingTop="16dp"
-            android:paddingBottom="16dp">
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@android:id/title"

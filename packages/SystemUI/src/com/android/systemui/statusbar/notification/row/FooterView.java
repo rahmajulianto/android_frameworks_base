@@ -50,6 +50,16 @@ public class FooterView extends StackScrollerDecorView {
         super.onFinishInflate();
         mDismissButton = (FooterViewButton) findSecondaryView();
         mManageButton = findViewById(R.id.manage_text);
+        if (mDismissButton != null) {
+            mDismissButton.setText("");
+            mDismissButton.setVisibility(View.GONE);
+        }
+        if (mManageButton != null) {
+            mManageButton.setText("");
+            mManageButton.setVisibility(View.GONE);
+        }
+        if (mContent != null) mContent.setVisibility(View.GONE);
+        super.setVisibility(View.GONE);
     }
 
     public void setTextColor(@ColorInt int color) {
@@ -75,16 +85,26 @@ public class FooterView extends StackScrollerDecorView {
     @Override
     protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        mDismissButton.setText(R.string.clear_all_notifications_text);
+        mDismissButton.setText(""); mDismissButton.setVisibility(View.GONE);
         mDismissButton.setContentDescription(
                 mContext.getString(R.string.accessibility_clear_all));
-        mManageButton.setText(R.string.manage_notifications_text);
+        mManageButton.setText(""); mManageButton.setVisibility(View.GONE);
         mManageButton.setContentDescription(
                 mContext.getString(R.string.accessibility_manage_notification));
     }
 
     public boolean isButtonVisible() {
         return mManageButton.getAlpha() != 0.0f;
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        setMeasuredDimension(0, 0);
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(View.GONE);
     }
 
     @Override
@@ -99,7 +119,7 @@ public class FooterView extends StackScrollerDecorView {
             if (view instanceof FooterView) {
                 FooterView footerView = (FooterView) view;
                 boolean visible = this.clipTopAmount < mClearAllTopPadding;
-                footerView.setContentVisible(visible && footerView.isVisible());
+                footerView.setContentVisible(false);
             }
         }
     }

@@ -71,7 +71,7 @@ class NotificationSectionsManager implements StackScrollAlgorithm.SectionProvide
         mStatusBarStateController = statusBarStateController;
         mConfigurationController = configurationController;
         mUseMultipleSections = useMultipleSections;
-        mShowHeaders = showHeaders;
+        mShowHeaders = false; // iOS 26 Notification Center: no Alerting/Silent headers
         mCenterHeaders = centerHeaders;
     }
 

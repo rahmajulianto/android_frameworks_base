@@ -151,13 +151,16 @@ public class QuickQSPanel extends QSPanel {
 
     @Override
     public void setVisibility(int visibility) {
-        if (mDisabledByPolicy) {
-            if (getVisibility() == View.GONE) {
-                return;
-            }
-            visibility = View.GONE;
-        }
-        super.setVisibility(visibility);
+        super.setVisibility(View.GONE);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        setMeasuredDimension(0, 0);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
     }
 
     private static class HeaderTileLayout extends TileLayout {

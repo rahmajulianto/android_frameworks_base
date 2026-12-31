@@ -139,6 +139,7 @@ public class NotificationIconAreaController implements DarkReceiver,
         mAodIcons = mStatusBar.getStatusBarWindow().findViewById(
                 R.id.clock_notification_icon_container);
         mAodIcons.setOnLockScreen(true);
+        mAodIcons.setVisibility(View.GONE);
         updateAodIconsVisibility(false /* animate */);
         updateAnimations();
         if (changed) {
@@ -601,6 +602,11 @@ public class NotificationIconAreaController implements DarkReceiver,
     }
 
     private void updateAodIconsVisibility(boolean animate) {
+        // Suppress stray lockscreen overflow dots under iOS glass clock
+        if (mAodIcons != null) {
+            mAodIcons.setVisibility(View.GONE);
+            return;
+        }
         boolean visible = mBypassController.getBypassEnabled()
                 || mWakeUpCoordinator.getNotificationsFullyHidden();
         if (mStatusBarStateController.getState() != StatusBarState.KEYGUARD) {

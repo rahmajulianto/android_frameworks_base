@@ -441,6 +441,7 @@ public class StatusBar extends SystemUI implements DemoMode,
 
     // expanded notifications
     protected NotificationPanelView mNotificationPanel; // the sliding/resizing panel within the notification window
+    private com.android.systemui.qs.ios.LumaDynamicIslandController mLumaIsland;
 
     // settings
     private static QSPanel mQSPanel;
@@ -1409,6 +1410,14 @@ public class StatusBar extends SystemUI implements DemoMode,
 
         mGroupAlertTransferHelper.bind(mEntryManager, mGroupManager);
         mNotificationListController.bind();
+        if (mLumaIsland == null) {
+            mLumaIsland = new com.android.systemui.qs.ios.LumaDynamicIslandController(
+                    mContext, mEntryManager);
+            if (mNotificationPanel != null) {
+                mNotificationPanel.addExpansionListener((fraction, expanded) ->
+                        mLumaIsland.setShadeExpanded(expanded || fraction > 0.03f));
+            }
+        }
     }
 
     protected void getDependencies() {
@@ -3027,6 +3036,9 @@ public class StatusBar extends SystemUI implements DemoMode,
                 mAutoHideController.touchAutoHide();
             }
             mStatusBarStateController.setSystemUiVisibility(mSystemUiVisibility);
+            if (mLumaIsland != null) {
+                mLumaIsland.setFullscreen((mSystemUiVisibility & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0);
+            }
         }
         mLightBarController.onSystemUiVisibilityChanged(fullscreenStackVis, dockedStackVis,
                 mask, fullscreenStackBounds, dockedStackBounds, sbModeChanged, mStatusBarMode,
@@ -3058,7 +3070,11 @@ public class StatusBar extends SystemUI implements DemoMode,
                         }
                     }, mDozing).show();
         } else {
-            // workspace
+            // workspace: route charging feedback to Dynamic Island instead of full-screen dimmed overlay
+            if (mLumaIsland != null && mLumaIsland.isActiveForCharging()) {
+                mLumaIsland.triggerChargingPulse(batteryLevel);
+                return;
+            }
             WirelessChargingAnimation.makeWirelessChargingAnimation(mContext, null,
                     batteryLevel, null, false).show();
         }

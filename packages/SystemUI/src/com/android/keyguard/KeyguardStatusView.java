@@ -252,6 +252,8 @@ public class KeyguardStatusView extends GridLayout implements
 
         mKeyguardSlice.setContentChangeListener(this::onSliceContentChanged);
         onSliceContentChanged();
+        // Suppress squashed 3px KeyguardSliceView date row below IosGlassClockView (date is drawn above clock)
+        mKeyguardSlice.setVisibility(View.GONE);
 
         boolean shouldMarquee = KeyguardUpdateMonitor.getInstance(mContext).isDeviceInteractive();
         setEnableMarquee(shouldMarquee);

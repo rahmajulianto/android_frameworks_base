@@ -245,8 +245,62 @@ public class QuickStatusBarHeader extends RelativeLayout implements
         super.onFinishInflate();
 
         mHeaderQsPanel = findViewById(R.id.quick_qs_panel);
+        if (mHeaderQsPanel != null) mHeaderQsPanel.setVisibility(View.GONE);
+        android.widget.TextView ncTitle = findViewById(R.id.ios_nc_title);
+        if (ncTitle != null) {
+            String lang = java.util.Locale.getDefault().getLanguage();
+            ncTitle.setText(("in".equals(lang) || "id".equals(lang)) ? "Pusat Pemberitahuan" : "Notification Center");
+        }
+        android.widget.ImageButton ncClearBtn = findViewById(R.id.ios_nc_clear_btn);
+        if (ncClearBtn != null) {
+            com.android.systemui.qs.ios.IosLiquidGlassDrawable cbg =
+                    new com.android.systemui.qs.ios.IosLiquidGlassDrawable(
+                            mContext, com.android.systemui.qs.ios.IosLiquidGlassDrawable.MODE_LIVE_SCREEN,
+                            22f, true, 0x28FFFFFF);
+            cbg.attachHost(ncClearBtn);
+            ncClearBtn.setBackground(cbg);
+            ncClearBtn.setImageDrawable(new android.graphics.drawable.Drawable() {
+                private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override public void draw(android.graphics.Canvas c) {
+                    android.graphics.Rect b = getBounds();
+                    float d = getResources().getDisplayMetrics().density;
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                    p.setStrokeWidth(1.9f * d);
+                    boolean light = com.android.systemui.qs.ios.IosLiquidGlassEngine.get(mContext).useLightGlassStyle(true);
+                    p.setColor(light ? 0xEB1C1C1E : 0xEBFFFFFF);
+                    android.widget.TextView t = findViewById(R.id.ios_nc_title);
+                    if (t != null) {
+                        t.setTextColor(light ? 0xF01C1C1E : 0xF5FFFFFF);
+                        t.setShadowLayer(light ? 0f : 8f, 0f, 0f, light ? 0 : 0x66000000);
+                    }
+                    float r = 4.6f * d;
+                    c.drawLine(b.centerX() - r, b.centerY() - r, b.centerX() + r, b.centerY() + r, p);
+                    c.drawLine(b.centerX() + r, b.centerY() - r, b.centerX() - r, b.centerY() + r, p);
+                }
+                @Override public void setAlpha(int a) { p.setAlpha(a); }
+                @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+                @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+            });
+        }
+        if (ncClearBtn != null) {
+            ncClearBtn.setOnClickListener(v -> {
+                View root = getRootView();
+                if (root != null) {
+                    View stack = root.findViewById(R.id.notification_stack_scroller);
+                    if (stack instanceof com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout) {
+                        ((com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout) stack)
+                                .clearNotifications(
+                                        com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout.ROWS_ALL,
+                                        false, false);
+                    }
+                }
+            });
+        }
         mSystemIconsView = findViewById(R.id.quick_status_bar_system_icons);
+        if (mSystemIconsView != null) mSystemIconsView.setVisibility(View.GONE);
         mQuickQsStatusIcons = findViewById(R.id.quick_qs_status_icons);
+        if (mQuickQsStatusIcons != null) mQuickQsStatusIcons.setVisibility(View.GONE);
         StatusIconContainer iconContainer = findViewById(R.id.statusIcons);
 
         mPermissionsHubEnabled = PrivacyItemControllerKt.isPermissionsHubEnabled();
@@ -468,7 +522,10 @@ public class QuickStatusBarHeader extends RelativeLayout implements
            }
         }
 
-        setMinimumHeight(sbHeight + qqsHeight);
+        boolean iosLand = mContext.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int iosNcH = sbHeight + Math.round((iosLand ? 104f : 216f) * mContext.getResources().getDisplayMetrics().density);
+        setMinimumHeight(iosNcH);
     }
 
     private void updateResources() {
@@ -526,7 +583,7 @@ public class QuickStatusBarHeader extends RelativeLayout implements
                 qsHeight += mHeaderImageHeight;
             }
 
-            lp.height = Math.max(getMinimumHeight(), qsHeight);
+            lp.height = getMinimumHeight();
         }
 
         setLayoutParams(lp);
@@ -709,7 +766,7 @@ public class QuickStatusBarHeader extends RelativeLayout implements
         mQsDisabled = disabled;
         mHeaderQsPanel.setDisabledByPolicy(disabled);
         mHeaderTextContainerView.setVisibility(mQsDisabled ? View.GONE : View.VISIBLE);
-        mQuickQsStatusIcons.setVisibility(mQsDisabled ? View.GONE : View.VISIBLE);
+        mQuickQsStatusIcons.setVisibility(View.GONE);
         mQuickQsBrightness.setVisibility(mQsDisabled ? View.GONE : View.VISIBLE);
         updateResources();
     }

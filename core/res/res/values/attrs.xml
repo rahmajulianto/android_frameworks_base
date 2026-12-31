@@ -371,6 +371,23 @@
              user's current wallpaper.  Corresponds
              to {@link android.view.WindowManager.LayoutParams#FLAG_SHOW_WALLPAPER}. -->
         <attr name="windowShowWallpaper" format="boolean" />
+        <!-- @hide Native backported background blur & Liquid Glass XML attributes -->
+        <attr name="glass_blur_enabled" format="boolean" />
+        <attr name="glass_blur_radius" format="integer|dimension" />
+        <attr name="glass_blur_max_radius" format="integer|dimension" />
+        <attr name="glass_blur_min_radius" format="integer|dimension" />
+        <attr name="glass_tint_color" format="color" />
+        <attr name="glass_tint_alpha" format="float" />
+        <attr name="glass_corner_radius" format="dimension" />
+        <attr name="glass_border_width" format="dimension" />
+        <attr name="glass_border_alpha" format="float" />
+        <attr name="glass_highlight_alpha" format="float" />
+        <attr name="glass_saturation" format="float" />
+        <attr name="glass_refraction_strength" format="float" />
+        <attr name="glass_distortion_strength" format="float" />
+        <attr name="glass_downsample_factor" format="integer" />
+        <attr name="glass_animation_duration" format="integer" />
+        <attr name="glass_performance_mode" format="integer" />
         <!-- This Drawable is overlaid over the foreground of the Window's content area, usually
              to place a shadow below the title.  -->
         <attr name="windowContentOverlay" format="reference" />

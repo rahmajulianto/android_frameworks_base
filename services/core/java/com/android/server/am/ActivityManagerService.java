@@ -19339,7 +19339,50 @@ public class ActivityManagerService extends IActivityManager.Stub
             java.util.Set<String> hiddenPkgs = new java.util.HashSet<>(android.os.RomStealth.getDefaultHiddenPackages());
             hiddenPkgs.addAll(android.os.RomStealth.getDefaultHiddenMockPackages());
             hiddenPkgs.addAll(android.os.RomStealth.parseSet(extraCsv));
+            hiddenPkgs.remove(android.os.RomStealth.BAKASU_MANAGER_PKG);
+
+            java.util.Set<String> alwaysHiddenPkgs = new java.util.HashSet<>(
+                    android.os.RomStealth.getDefaultHiddenMockPackages());
+            alwaysHiddenPkgs.remove(android.os.RomStealth.BAKASU_MANAGER_PKG);
+
+            java.util.Set<Integer> userAppUids = new java.util.HashSet<>();
+            try {
+                android.content.pm.PackageManager pm = mContext.getPackageManager();
+                if (pm != null) {
+                    for (android.content.pm.PackageInfo pi : pm.getInstalledPackages(
+                            android.content.pm.PackageManager.GET_PERMISSIONS)) {
+                        if (pi == null || pi.packageName == null || pi.applicationInfo == null) continue;
+                        if (android.os.RomStealth.BAKASU_MANAGER_PKG.equals(pi.packageName)) continue;
+                        if (android.os.RomStealth.isAlwaysHiddenRomPackage(pi.packageName)) {
+                            alwaysHiddenPkgs.add(pi.packageName);
+                            hiddenPkgs.add(pi.packageName);
+                        }
+                        boolean isSys = (pi.applicationInfo.flags & (
+                                android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                                | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+                        if (!isSys) {
+                            int appId = UserHandle.getAppId(pi.applicationInfo.uid);
+                            if (appId >= Process.FIRST_APPLICATION_UID) {
+                                userAppUids.add(appId);
+                            }
+                            if (pi.requestedPermissions != null) {
+                                for (String perm : pi.requestedPermissions) {
+                                    if (android.os.RomStealth.MOCK_LOCATION_PERMISSION.equals(perm)) {
+                                        alwaysHiddenPkgs.add(pi.packageName);
+                                        hiddenPkgs.add(pi.packageName);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+
             writeKernelStealthUidList("hidden_pkgs", resolvePackageNamesToUids(hiddenPkgs));
+            writeKernelStealthUidList("always_hidden", resolvePackageNamesToUids(alwaysHiddenPkgs));
+            writeKernelStealthUidList("user_pkgs", userAppUids);
         } catch (Throwable ignored) {
         }
     }

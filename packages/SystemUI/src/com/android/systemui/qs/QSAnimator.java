@@ -385,7 +385,7 @@ public class QSAnimator implements Callback, PageListener, Listener, OnLayoutCha
 
     @Override
     public void onAnimationAtStart() {
-        mQuickQsPanel.setVisibility(View.VISIBLE);
+        mQuickQsPanel.setVisibility(View.GONE);
     }
 
     @Override
@@ -445,7 +445,7 @@ public class QSAnimator implements Callback, PageListener, Listener, OnLayoutCha
 
                 @Override
                 public void onAnimationStarted() {
-                    mQuickQsPanel.setVisibility(View.VISIBLE);
+                    mQuickQsPanel.setVisibility(View.GONE);
                 }
             };
 

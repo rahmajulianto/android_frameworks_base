@@ -366,6 +366,67 @@ public class NotificationStackScrollLayout extends ViewGroup implements ScrollAd
     private int mBackgroundColor;
     private float mDimAmount;
     private ValueAnimator mDimAnimator;
+    private ValueAnimator mStackAnimator;
+    private float mStackX, mStackY, mStackStart;
+    private boolean mStackTouch, mStackDrag;
+
+    public void resetIosStack() {
+        if (mStackAnimator != null) mStackAnimator.cancel();
+        mStackTouch = false;
+        mStackScrollAlgorithm.mStackProgress = 0f;
+        StackScrollAlgorithm.setIosLockStackExpanded(false);
+        requestChildrenUpdate();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            mStackDrag = false;
+            mStackX = event.getX();
+            mStackY = event.getY();
+            mStackTouch = mAmbientState.isOnKeyguard() && !mAmbientState.isDozing()
+                    && !StackScrollAlgorithm.sIosQsExpanded
+                    && getChildAtPosition(mStackX, mStackY, false) instanceof ExpandableNotificationRow
+                    && !android.view.accessibility.AccessibilityManager.getInstance(getContext())
+                            .isTouchExplorationEnabled();
+            mStackStart = mStackScrollAlgorithm.mStackProgress;
+        }
+        if (mStackTouch) {
+            float dy = mStackY - event.getY();
+            float dx = Math.abs(event.getX() - mStackX);
+            if (!mStackDrag && (dx > mTouchSlop || event.getPointerCount() > 1)) mStackTouch = false;
+            if (mStackTouch && action == MotionEvent.ACTION_MOVE && Math.abs(dy) > mTouchSlop
+                    && (mStackStart < 1f || (dy < 0 && mOwnScrollY == 0))) {
+                if (!mStackDrag && mStackAnimator != null) mStackAnimator.cancel();
+                mStackDrag = true;
+                mStackScrollAlgorithm.mStackProgress = MathUtils.saturate(
+                        mStackStart + dy / Math.max(1f, getHeight() * 0.22f));
+                requestChildrenUpdate();
+            }
+            if (mStackTouch && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                mStackTouch = false;
+                if (mStackDrag || (action == MotionEvent.ACTION_UP && mStackStart == 0f
+                        && Math.abs(dy) <= mTouchSlop)) {
+                    boolean expand = action == MotionEvent.ACTION_CANCEL
+                            ? StackScrollAlgorithm.sIosLockStackExpanded
+                            : !mStackDrag || mStackScrollAlgorithm.mStackProgress >= 0.5f;
+                    StackScrollAlgorithm.setIosLockStackExpanded(expand);
+                    mStackAnimator = ValueAnimator.ofFloat(mStackScrollAlgorithm.mStackProgress,
+                            expand ? 1f : 0f);
+                    mStackAnimator.setDuration(320);
+                    mStackAnimator.setInterpolator(new android.view.animation.PathInterpolator(
+                            0.22f, 1f, 0.36f, 1f));
+                    mStackAnimator.addUpdateListener(a -> {
+                        mStackScrollAlgorithm.mStackProgress = (Float) a.getAnimatedValue();
+                        requestChildrenUpdate();
+                    });
+                    mStackAnimator.start();
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
     private ArrayList<ExpandableView> mTmpSortedChildren = new ArrayList<>();
     private final Animator.AnimatorListener mDimEndListener = new AnimatorListenerAdapter() {
         @Override

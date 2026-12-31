@@ -36,6 +36,7 @@
 #include <memory>
 #include <stdio.h>
 #include <system/graphics.h>
+#include <ui/BlurRegion.h>
 #include <ui/ConfigStoreTypes.h>
 #include <ui/DisplayInfo.h>
 #include <ui/DisplayedFrameStats.h>
@@ -543,6 +544,58 @@ static void nativeSetCornerRadius(JNIEnv* env, jclass clazz, jlong transactionOb
 
     SurfaceControl* const ctrl = reinterpret_cast<SurfaceControl *>(nativeObject);
     transaction->setCornerRadius(ctrl, cornerRadius);
+}
+
+static void nativeSetBackgroundBlurRadius(JNIEnv* env, jclass clazz, jlong transactionObj,
+         jlong nativeObject, jint blurRadius) {
+    (void)env;
+    (void)clazz;
+    auto transaction = reinterpret_cast<SurfaceComposerClient::Transaction*>(transactionObj);
+    SurfaceControl* const ctrl = reinterpret_cast<SurfaceControl *>(nativeObject);
+    if (transaction != nullptr && ctrl != nullptr) {
+        transaction->setBackgroundBlurRadius(ctrl, static_cast<int>(blurRadius));
+    }
+}
+
+static void nativeSetBlurRegions(JNIEnv* env, jclass clazz, jlong transactionObj,
+         jlong nativeObject, jobjectArray regions, jint length) {
+    (void)clazz;
+    auto transaction = reinterpret_cast<SurfaceComposerClient::Transaction*>(transactionObj);
+    SurfaceControl* const ctrl = reinterpret_cast<SurfaceControl *>(nativeObject);
+    if (transaction == nullptr || ctrl == nullptr) {
+        return;
+    }
+
+    std::vector<BlurRegion> blurRegions;
+    if (regions != nullptr && length > 0) {
+        const jsize arrayLen = env->GetArrayLength(regions);
+        const jsize count = std::min<jsize>(arrayLen, static_cast<jsize>(length));
+        blurRegions.reserve(static_cast<size_t>(count));
+        jfloat regionData[10];
+        for (jsize i = 0; i < count; i++) {
+            jfloatArray regionArray = static_cast<jfloatArray>(env->GetObjectArrayElement(regions, i));
+            if (regionArray == nullptr) {
+                continue;
+            }
+            if (env->GetArrayLength(regionArray) >= 10) {
+                env->GetFloatArrayRegion(regionArray, 0, 10, regionData);
+                BlurRegion br;
+                br.blurRadius = regionData[0] > 0.0f ? static_cast<uint32_t>(regionData[0]) : 0;
+                br.alpha = regionData[1];
+                br.left = static_cast<int>(regionData[2]);
+                br.top = static_cast<int>(regionData[3]);
+                br.right = static_cast<int>(regionData[4]);
+                br.bottom = static_cast<int>(regionData[5]);
+                br.cornerRadiusTL = regionData[6];
+                br.cornerRadiusTR = regionData[7];
+                br.cornerRadiusBL = regionData[8];
+                br.cornerRadiusBR = regionData[9];
+                blurRegions.push_back(br);
+            }
+            env->DeleteLocalRef(regionArray);
+        }
+    }
+    transaction->setBlurRegions(ctrl, blurRegions);
 }
 
 static void nativeSetLayerStack(JNIEnv* env, jclass clazz, jlong transactionObj,
@@ -1295,6 +1348,10 @@ static const JNINativeMethod sSurfaceControlMethods[] = {
             (void*)nativeSetWindowCrop },
     {"nativeSetCornerRadius", "(JJF)V",
             (void*)nativeSetCornerRadius },
+    {"nativeSetBackgroundBlurRadius", "(JJI)V",
+            (void*)nativeSetBackgroundBlurRadius },
+    {"nativeSetBlurRegions", "(JJ[[FI)V",
+            (void*)nativeSetBlurRegions },
     {"nativeSetLayerStack", "(JJI)V",
             (void*)nativeSetLayerStack },
     {"nativeGetPhysicalDisplayIds", "()[J",

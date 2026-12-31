@@ -1249,6 +1249,29 @@ public abstract class Window {
     }
 
     /**
+     * Enables or disables native cross-window blur behind this window.
+     * @hide
+     */
+    public void setBlurBehindRadius(int blurBehindRadius) {
+        final WindowManager.LayoutParams attrs = getAttributes();
+        attrs.setBlurBehindRadius(blurBehindRadius);
+        if (blurBehindRadius > 0) {
+            attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+        } else {
+            attrs.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+        }
+        dispatchWindowAttributesChanged(attrs);
+    }
+
+    /**
+     * Convenience wrapper to request native background blur radius for this window.
+     * @hide
+     */
+    public void setBackgroundBlurRadius(int blurRadius) {
+        setBlurBehindRadius(blurRadius);
+    }
+
+    /**
      * Specify custom window attributes.  <strong>PLEASE NOTE:</strong> the
      * layout params you give here should generally be from values previously
      * retrieved with {@link #getAttributes()}; you probably do not want to

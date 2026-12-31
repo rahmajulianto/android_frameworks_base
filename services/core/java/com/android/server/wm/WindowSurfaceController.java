@@ -353,6 +353,22 @@ class WindowSurfaceController {
         }
     }
 
+    private int mLastBlurRadius = -1;
+
+    void setBackgroundBlurRadius(int radius) {
+        final int clamped = Math.max(0, radius);
+        if (mSurfaceControl == null || mLastBlurRadius == clamped) {
+            return;
+        }
+        mLastBlurRadius = clamped;
+        mService.openSurfaceTransaction();
+        try {
+            mSurfaceControl.setBackgroundBlurRadius(clamped);
+        } finally {
+            mService.closeSurfaceTransaction("setBackgroundBlurRadius");
+        }
+    }
+
     void setOpaque(boolean isOpaque) {
         if (SHOW_TRANSACTIONS) logSurface("isOpaque=" + isOpaque,
                 null);

@@ -34,6 +34,8 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
@@ -202,7 +204,7 @@ public class KeyguardBottomAreaView extends FrameLayout implements View.OnClickL
             if (host == mRightAffordanceView) {
                 label = getResources().getString(R.string.camera_label);
             } else if (host == mLeftAffordanceView) {
-                if (mLeftIsVoiceAssist) {
+                if (false) {
                     label = getResources().getString(R.string.voice_assist_label);
                 } else {
                     label = getResources().getString(R.string.phone_label);
@@ -241,6 +243,7 @@ public class KeyguardBottomAreaView extends FrameLayout implements View.OnClickL
         mRightAffordanceView = findViewById(R.id.camera_button);
         mLeftAffordanceView = findViewById(R.id.left_button);
         mIndicationArea = findViewById(R.id.keyguard_indication_area);
+        if (mIndicationArea != null) { mIndicationArea.setVisibility(View.GONE); mIndicationArea.setAlpha(0f); }
         mEnterpriseDisclosure = findViewById(
                 R.id.keyguard_indication_enterprise_disclosure);
         mIndicationText = findViewById(R.id.keyguard_indication_text);
@@ -593,6 +596,28 @@ public class KeyguardBottomAreaView extends FrameLayout implements View.OnClickL
                 || result == ActivityManager.START_TASK_TO_FRONT;
     }
 
+
+    private boolean mIosTorchOn = false;
+    private void toggleIosFlashlight() {
+        try {
+            CameraManager cm = (CameraManager) mContext.getSystemService(Context.CAMERA_SERVICE);
+            if (cm == null) return;
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics cc = cm.getCameraCharacteristics(id);
+                Boolean flash = cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer lens = cc.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(flash) && lens != null && lens == CameraCharacteristics.LENS_FACING_BACK) {
+                    mIosTorchOn = !mIosTorchOn;
+                    cm.setTorchMode(id, mIosTorchOn);
+                    if (mLeftAffordanceView != null) {
+                        mLeftAffordanceView.setAlpha(mIosTorchOn ? 1.0f : 0.88f);
+                    }
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public void launchLeftAffordance() {
         Intent leftButtonIntent = mLeftButton.getIntent();
         if (leftButtonIntent != null && leftButtonIntent != PHONE_INTENT) {
@@ -600,7 +625,7 @@ public class KeyguardBottomAreaView extends FrameLayout implements View.OnClickL
         } else if (mLeftIsVoiceAssist) {
             launchVoiceAssist();
         } else {
-            launchPhone();
+            toggleIosFlashlight();
         }
     }
 
@@ -866,9 +891,9 @@ public class KeyguardBottomAreaView extends FrameLayout implements View.OnClickL
                 mIconState.contentDescription = mContext.getString(
                         R.string.accessibility_voice_assist_button);
             } else {
-                mIconState.isVisible = mUserSetupComplete && showAffordance && isPhoneVisible();
+                mIconState.isVisible = mUserSetupComplete && showAffordance;
                 mIconState.drawable = mContext.getDrawable(
-                        com.android.internal.R.drawable.ic_phone);
+                        R.drawable.ic_ios_cc_flashlight);
                 mIconState.contentDescription = mContext.getString(
                         R.string.accessibility_phone_button);
             }
@@ -892,7 +917,7 @@ public class KeyguardBottomAreaView extends FrameLayout implements View.OnClickL
             mIconState.isVisible = !isCameraDisabled && resolved != null
                     && getResources().getBoolean(R.bool.config_keyguardShowCameraAffordance)
                     && mUserSetupComplete;
-            mIconState.drawable = mContext.getDrawable(R.drawable.ic_camera_alt_24dp);
+            mIconState.drawable = mContext.getDrawable(R.drawable.ic_ios_cc_camera);
             mIconState.contentDescription =
                     mContext.getString(R.string.accessibility_camera_button);
             return mIconState;

@@ -33,8 +33,8 @@
     <dimen name="quick_status_bar_margin">8dp</dimen>
 
     <!-- Old style mobile data indicators -->
-    <dimen name="status_bar_mobile_signal_with_type_width">18dp</dimen>
-    <dimen name="status_bar_mobile_signal_width">16dp</dimen>
+    <dimen name="status_bar_mobile_signal_with_type_width">19dp</dimen>
+    <dimen name="status_bar_mobile_signal_width">19dp</dimen>
     <dimen name="status_bar_mobile_type_height">8dp</dimen>
     <dimen name="status_bar_mobile_type_padding">3dp</dimen>
     <dimen name="status_bar_mobile_type_padding_limit">11dp</dimen>

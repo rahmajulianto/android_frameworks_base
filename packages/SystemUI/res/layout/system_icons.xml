@@ -35,7 +35,7 @@
         android:clipToPadding="false"
         android:clipChildren="false"
         android:paddingStart="@dimen/status_bar_end_padding"
-        android:paddingEnd="@dimen/status_bar_end_padding"
+        android:paddingEnd="5dp"
         systemui:textAppearance="@style/TextAppearance.StatusBar.Clock" />
 
     <com.android.systemui.du.logo.LogoImageViewRight

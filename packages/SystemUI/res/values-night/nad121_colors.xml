@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nad_qs_panel_bg">#FF120C0D</color>
-    <color name="nad_qs_auto_bg">#FFAED185</color>
-    <color name="nad_qs_auto_fg">#FF1C3004</color>
+    <color name="nad_qs_panel_bg">#FF111318</color>
+    <color name="nad_qs_auto_bg">#FFA8C7FA</color>
+    <color name="nad_qs_auto_fg">#FF062E6F</color>
 </resources>

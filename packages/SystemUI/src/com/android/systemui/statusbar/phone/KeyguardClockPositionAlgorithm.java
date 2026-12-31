@@ -205,22 +205,11 @@ public class KeyguardClockPositionAlgorithm {
      * @return Clock Y in pixels.
      */
     public int getExpandedClockPosition() {
-        final int availableHeight = mMaxShadeBottom - mMinTopMargin;
-        final int containerCenter = mMinTopMargin + availableHeight / 2;
-
-        float y = containerCenter - mKeyguardStatusHeight * CLOCK_HEIGHT_WEIGHT
-                - mClockNotificationsMargin - mNotificationStackHeight / 2;
-        if (y < mMinTopMargin) {
-            y = mMinTopMargin;
-        }
-
-        // Don't allow the clock base to be under half of the screen
-        final float maxClockY = getMaxClockY();
-        if (y > maxClockY) {
-            y = maxClockY;
-        }
-
-        return (int) y;
+        // iOS 27 Adaptive Lockscreen Clock: anchor date+clock cleanly near top (~9.8% screen height)
+        // in BOTH expanded tall condensed (Ref #1) and compact bold (Ref #3) states so tall clock
+        // never gets pushed negative or faded to alpha=0.
+        int iosTop = Math.max(mMinTopMargin, Math.round(mHeight * 0.098f));
+        return iosTop;
     }
 
     private int getClockY(float panelExpansion) {
@@ -250,7 +239,8 @@ public class KeyguardClockPositionAlgorithm {
      * @return Alpha from 0 to 1.
      */
     private float getClockAlpha(int y) {
-        float alphaKeyguard = Math.max(0, y / Math.max(1f, getClockY(1f)));
+        float denom = Math.max(1f, getClockY(1f));
+        float alphaKeyguard = Math.max(0f, Math.min(1f, y / denom));
         alphaKeyguard = Interpolators.ACCELERATE.getInterpolation(alphaKeyguard);
         return MathUtils.lerp(alphaKeyguard, 1f, mDarkAmount);
     }

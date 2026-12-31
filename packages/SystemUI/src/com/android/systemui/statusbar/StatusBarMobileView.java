@@ -34,6 +34,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.settingslib.graph.SignalDrawable;
@@ -52,7 +53,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
     private LinearLayout mMobileGroup;
     private String mSlot;
     private MobileIconState mState;
-    private SignalDrawable mMobileDrawable;
+    private IosSignalDrawable mMobileDrawable;
     private View mInoutContainer;
     private ImageView mIn;
     private ImageView mOut;
@@ -64,6 +65,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
     private ImageView mVolte;
     private boolean mOldStyleType;
     private ImageView mMobileTypeSmall;
+    private TextView mMobileTypeText;
 
     public static StatusBarMobileView fromContext(Context context, String slot) {
         LayoutInflater inflater = LayoutInflater.from(context);
@@ -117,8 +119,9 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         mVolte = findViewById(R.id.mobile_volte);
         mMobileSignalType = findViewById(R.id.mobile_signal_type);
         mMobileTypeSmall = findViewById(R.id.mobile_type_small);
+        mMobileTypeText = findViewById(R.id.mobile_type_text);
 
-        mMobileDrawable = new SignalDrawable(getContext());
+        mMobileDrawable = new IosSignalDrawable(getContext());
         mMobile.setImageDrawable(mMobileDrawable);
 
         initDotView();
@@ -161,10 +164,13 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         } else {
             mMobileGroup.setVisibility(View.VISIBLE);
         }
-        if (mState.strengthId > 0) {
+        IosSignalDrawable.updateGlobalSubState(mState.subId, mState.strengthId, mState.visible);
+        mMobileDrawable.setSubId(mState.subId);
+        if (mState.strengthId > 0 && !IosSignalDrawable.isSecondarySlot(mState.subId)) {
             mMobile.setVisibility(View.VISIBLE);
             mMobileDrawable.setLevel(mState.strengthId);
-        }else {
+            mMobileDrawable.refreshDualMode();
+        } else {
             mMobile.setVisibility(View.GONE);
         }
         boolean showRoamingSpace = false;
@@ -187,8 +193,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         mMobileRoamingSpace.setVisibility(mState.roaming || showRoamingSpace ? View.VISIBLE : View.GONE);
         mIn.setVisibility(mState.activityIn ? View.VISIBLE : View.GONE);
         mOut.setVisibility(mState.activityOut ? View.VISIBLE : View.GONE);
-        mInoutContainer.setVisibility((mState.activityIn || mState.activityOut)
-                ? View.VISIBLE : View.GONE);
+        mInoutContainer.setVisibility(View.GONE);
         if (mState.volteId > 0 ) {
             mVolte.setImageResource(mState.volteId);
             mVolte.setVisibility(View.VISIBLE);
@@ -199,19 +204,26 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
 
     private void setMobileSignalWidth(boolean small) {
         ViewGroup.LayoutParams p = mMobileSignalType.getLayoutParams();
-        if (small) {
-            p.width = mContext.getResources().getDimensionPixelSize(
-                        R.dimen.status_bar_mobile_signal_width);
-        } else {
-            p.width = mContext.getResources().getDimensionPixelSize(
-                    R.dimen.status_bar_mobile_signal_with_type_width);
-            int paddingLimit = mContext.getResources().getDimensionPixelSize(
-                    R.dimen.status_bar_mobile_type_padding_limit);
-            int padding = mMobileTypeSmall.getWidth() < paddingLimit ?
-                    mContext.getResources().getDimensionPixelSize(R.dimen.status_bar_mobile_type_padding) : 0;
-            mMobileTypeSmall.setPadding(padding, 0, 0, 0);
-        }
+        p.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        p.height = ViewGroup.LayoutParams.WRAP_CONTENT;
         mMobileSignalType.setLayoutParams(p);
+    }
+
+    private String resolveIosTypeLabel(int typeId) {
+        if (typeId == R.drawable.ic_5g_plus_mobiledata) return "5G+";
+        if (typeId == R.drawable.ic_5g_mobiledata) return "5G";
+        if (typeId == R.drawable.ic_5g_e_mobiledata) return "5GE";
+        if (typeId == R.drawable.ic_4g_plus_mobiledata) return "4G+";
+        if (typeId == R.drawable.ic_4g_mobiledata) return "4G";
+        if (typeId == R.drawable.ic_lte_plus_mobiledata) return "LTE+";
+        if (typeId == R.drawable.ic_lte_mobiledata) return "LTE";
+        if (typeId == R.drawable.ic_h_plus_mobiledata) return "H+";
+        if (typeId == R.drawable.ic_h_mobiledata) return "H";
+        if (typeId == R.drawable.ic_3g_mobiledata) return "3G";
+        if (typeId == R.drawable.ic_e_mobiledata) return "E";
+        if (typeId == R.drawable.ic_g_mobiledata) return "G";
+        if (typeId == R.drawable.ic_1x_mobiledata) return "1X";
+        return null;
     }
 
     private boolean updateState(MobileIconState state, boolean oldStyleType) {
@@ -222,14 +234,17 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
             mMobileGroup.setVisibility(state.visible ? View.VISIBLE : View.GONE);
             needsLayout = true;
         }
-        if (state.strengthId > 0) {
+        IosSignalDrawable.updateGlobalSubState(state.subId, state.strengthId, state.visible);
+        mMobileDrawable.setSubId(state.subId);
+        if (state.strengthId > 0 && !IosSignalDrawable.isSecondarySlot(state.subId)) {
             mMobileDrawable.setLevel(state.strengthId);
+            mMobileDrawable.refreshDualMode();
             mMobile.setVisibility(View.VISIBLE);
         } else {
             mMobile.setVisibility(View.GONE);
         }
         boolean showRoamingSpace = false;
-        if (mState.typeId != state.typeId || mOldStyleType != oldStyleType) {
+        if (mState.typeId != state.typeId || mState.subId != state.subId || mOldStyleType != oldStyleType) {
             needsLayout |= state.typeId == 0 || mState.typeId == 0;
             if (state.typeId != 0) {
                 if (oldStyleType) {
@@ -250,8 +265,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         mMobileRoamingSpace.setVisibility(showRoamingSpace || state.roaming ? View.VISIBLE : View.GONE);
         mIn.setVisibility(state.activityIn ? View.VISIBLE : View.GONE);
         mOut.setVisibility(state.activityOut ? View.VISIBLE : View.GONE);
-        mInoutContainer.setVisibility((state.activityIn || state.activityOut)
-                ? View.VISIBLE : View.GONE);
+        mInoutContainer.setVisibility(View.GONE);
 
         if (mState.volteId != state.volteId) {
             if (state.volteId != 0) {
@@ -281,6 +295,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         mIn.setImageTintList(color);
         mOut.setImageTintList(color);
         mMobileType.setImageTintList(color);
+        if (mMobileTypeText != null) mMobileTypeText.setTextColor(getTint(area, this, tint));
         mMobileTypeSmall.setImageTintList(color);
         mMobileRoaming.setImageTintList(color);
         mVolte.setImageTintList(color);
@@ -308,6 +323,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         mIn.setImageTintList(list);
         mOut.setImageTintList(list);
         mMobileType.setImageTintList(list);
+        if (mMobileTypeText != null) mMobileTypeText.setTextColor(color);
         mMobileRoaming.setImageTintList(list);
         mMobileTypeSmall.setImageTintList(list);
         mVolte.setImageTintList(list);
@@ -386,8 +402,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         mMobileRoamingSpace.setVisibility(showRoamingSpace || mState.roaming ? View.VISIBLE : View.GONE);
         mIn.setVisibility(mState.activityIn ? View.VISIBLE : View.GONE);
         mOut.setVisibility(mState.activityOut ? View.VISIBLE : View.GONE);
-        mInoutContainer.setVisibility((mState.activityIn || mState.activityOut)
-                ? View.VISIBLE : View.GONE);
+        mInoutContainer.setVisibility(View.GONE);
 
         needsLayout = mOldStyleType != oldStyleType;
         mOldStyleType = oldStyleType;
@@ -398,18 +413,21 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
     }
 
     private void showOldStyle(MobileIconState state) {
-        mMobileType.setVisibility(View.GONE);
-        mMobileTypeSmall.setContentDescription(state.typeContentDescription);
-        mMobileTypeSmall.setImageResource(state.typeId);
-        mMobileTypeSmall.setVisibility(View.VISIBLE);
-        setMobileSignalWidth(false);
+        showNewStyle(state);
     }
 
     private void showNewStyle(MobileIconState state) {
-        mMobileType.setVisibility(View.VISIBLE);
-        mMobileType.setContentDescription(state.typeContentDescription);
-        mMobileType.setImageResource(state.typeId);
+        String label = resolveIosTypeLabel(state.typeId);
         mMobileTypeSmall.setVisibility(View.GONE);
+        if (label != null && mMobileTypeText != null && !IosSignalDrawable.isSecondarySlot(state.subId)) {
+            mMobileType.setVisibility(View.GONE);
+            mMobileTypeText.setText(label);
+            mMobileTypeText.setContentDescription(state.typeContentDescription);
+            mMobileTypeText.setVisibility(View.VISIBLE);
+        } else {
+            if (mMobileTypeText != null) mMobileTypeText.setVisibility(View.GONE);
+            mMobileType.setVisibility(View.GONE);
+        }
         setMobileSignalWidth(true);
     }
 
@@ -421,6 +439,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
     private void hideIndicators() {
         mMobileType.setVisibility(View.GONE);
         mMobileTypeSmall.setVisibility(View.GONE);
+        if (mMobileTypeText != null) mMobileTypeText.setVisibility(View.GONE);
         setMobileSignalWidth(true);
     }
 }

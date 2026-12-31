@@ -81,13 +81,13 @@ public class QSTileView extends QSTileBaseView {
             mPillDrawable = new GradientDrawable();
             mPillDrawable.setShape(GradientDrawable.RECTANGLE);
             mPillDrawable.setCornerRadius(dp(28));
-            mPillDrawable.setColor(isThemeDark(context) ? 0xFF13261B : 0xFFE8F2EC);
+            mPillDrawable.setColor(isThemeDark(context) ? 0xFF23272F : 0xFFE8EDF5);
 
             GradientDrawable mask = new GradientDrawable();
             mask.setShape(GradientDrawable.RECTANGLE);
             mask.setCornerRadius(dp(28));
             mask.setColor(0xFFFFFFFF);
-            mPillRipple = new RippleDrawable(ColorStateList.valueOf(0x38F5C542), mPillDrawable, mask);
+            mPillRipple = new RippleDrawable(ColorStateList.valueOf(0x291B6EF3), mPillDrawable, mask);
             if (getBackground() != mPillRipple) {
                 setBackground(mPillRipple);
             }
@@ -179,23 +179,22 @@ public class QSTileView extends QSTileBaseView {
 
         final boolean dark = isThemeDark(getContext());
         if (mUseWidePill && mPillDrawable != null) {
-            final int strokeActive = Math.max(2, Math.round(1.5f * getResources().getDisplayMetrics().density));
             final int strokeIdle = Math.max(1, Math.round(1.0f * getResources().getDisplayMetrics().density));
             if (state.state == Tile.STATE_ACTIVE) {
-                mPillDrawable.setColor(dark ? 0xFFDC2626 : 0xFFB91C1C);
-                mPillDrawable.setStroke(strokeActive, 0xFFF5C542);
-                mLabel.setTextColor(0xFFFFFFFF);
-                mSecondLine.setTextColor(0xE6FEF3C7);
-            } else if (state.state == Tile.STATE_INACTIVE) {
-                mPillDrawable.setColor(dark ? 0xFF13261B : 0xFFE8F2EC);
-                mPillDrawable.setStroke(strokeIdle, dark ? 0x66228B4E : 0x44166534);
-                mLabel.setTextColor(dark ? 0xFFF2F7F4 : 0xFF14241A);
-                mSecondLine.setTextColor(dark ? 0xFFA8C6B3 : 0xFF3A5C46);
-            } else {
-                mPillDrawable.setColor(dark ? 0xFF171314 : 0xFFF3EAE8);
+                mPillDrawable.setColor(dark ? 0xFFA8C7FA : 0xFF1B6EF3);
                 mPillDrawable.setStroke(0, 0);
-                mLabel.setTextColor(dark ? 0x77F2F7F4 : 0x7714241A);
-                mSecondLine.setTextColor(dark ? 0x66A8C6B3 : 0x663A5C46);
+                mLabel.setTextColor(dark ? 0xFF062E6F : 0xFFFFFFFF);
+                mSecondLine.setTextColor(dark ? 0xFF1B4485 : 0xFFE8F0FE);
+            } else if (state.state == Tile.STATE_INACTIVE) {
+                mPillDrawable.setColor(dark ? 0xFF23272F : 0xFFE8EDF5);
+                mPillDrawable.setStroke(strokeIdle, dark ? 0xFF2F3542 : 0xFFD7DEE9);
+                mLabel.setTextColor(dark ? 0xFFE2E2E9 : 0xFF1A1C1E);
+                mSecondLine.setTextColor(dark ? 0xFFC4C6D0 : 0xFF44474E);
+            } else {
+                mPillDrawable.setColor(dark ? 0xFF1A1D24 : 0xFFF1F3F7);
+                mPillDrawable.setStroke(0, 0);
+                mLabel.setTextColor(dark ? 0x77E2E2E9 : 0x771A1C1E);
+                mSecondLine.setTextColor(dark ? 0x66C4C6D0 : 0x6644474E);
             }
             setBackground(mPillRipple);
         }

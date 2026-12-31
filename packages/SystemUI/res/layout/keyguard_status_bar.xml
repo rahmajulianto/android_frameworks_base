@@ -33,7 +33,7 @@
         android:paddingTop="@dimen/status_bar_padding_top"
         android:layout_alignParentEnd="true"
         android:gravity="center_vertical|end"
-        android:paddingEnd="@dimen/system_icons_keyguard_padding_end" >
+        android:paddingEnd="9dp" >
         <FrameLayout android:id="@+id/system_icons_container"
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -65,6 +65,9 @@
 
     <com.android.systemui.du.carrierlabel.CarrierLabel
         android:id="@+id/keyguard_carrier_text"
+        android:textColor="#F5FFFFFF"
+        android:textSize="15sp"
+        android:fontFamily="sans-serif-medium"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingTop="@dimen/status_bar_padding_top"

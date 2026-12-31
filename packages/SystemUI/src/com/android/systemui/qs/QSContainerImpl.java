@@ -27,9 +27,6 @@ import android.graphics.Point;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.TransitionDrawable;
 import android.graphics.Color;
-import android.graphics.Path;
-import android.graphics.Paint;
-import android.graphics.Canvas;
 import android.graphics.PorterDuff.Mode;
 import android.os.Handler;
 import android.os.UserHandle;
@@ -44,6 +41,7 @@ import android.widget.ImageView;
 import com.android.systemui.R;
 import com.android.systemui.du.header.StatusBarHeaderMachine;
 import com.android.systemui.qs.customize.QSCustomizer;
+import com.android.systemui.qs.ios.IosControlCenterView;
 
 /**
  * Wrapper view with background which contains {@link QSPanel} and {@link BaseStatusBarHeader}
@@ -60,6 +58,7 @@ public class QSContainerImpl extends FrameLayout implements
     private float mQsExpansion;
     private QSCustomizer mQSCustomizer;
     private View mQSFooter;
+    private IosControlCenterView mIosControlCenter;
 
     private View mBackground;
     private View mBackgroundGradient;
@@ -96,6 +95,8 @@ public class QSContainerImpl extends FrameLayout implements
         mQSFooter = findViewById(R.id.qs_footer);
         mBackground = findViewById(R.id.quick_settings_background);
         mStatusBarBackground = findViewById(R.id.quick_settings_status_bar_background);
+        // The curtain paints through the cutout area. Suppress the legacy QS color band.
+        mStatusBarBackground.setAlpha(0f);
         mBackgroundGradient = findViewById(R.id.quick_settings_gradient_view);
         mSideMargins = getResources().getDimensionPixelSize(R.dimen.notification_side_paddings);
         mBackgroundImage = findViewById(R.id.qs_header_image_view);
@@ -104,6 +105,13 @@ public class QSContainerImpl extends FrameLayout implements
         mForceHideQsStatusBar = mContext.getResources().getBoolean(R.bool.qs_status_bar_hidden);
         mHeaderImageHeight = (float) 25;
         updateResources();
+
+        mIosControlCenter = new IosControlCenterView(getContext());
+        mIosControlCenter.setElevation(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 14f, getResources().getDisplayMetrics()));
+        mIosControlCenter.setVisibility(View.GONE);
+        addView(mIosControlCenter, new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setMargins();
@@ -214,14 +222,18 @@ public class QSContainerImpl extends FrameLayout implements
         // measured last, after other views and padding is accounted for.
         mQSPanel.measure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxQs, MeasureSpec.EXACTLY));
         int width = mQSPanel.getMeasuredWidth();
-        int height = layoutParams.topMargin + layoutParams.bottomMargin
-                + mQSPanel.getMeasuredHeight() + getPaddingBottom();
+        int fullH = getDisplayHeight();
+        int height = Math.max(fullH, layoutParams.topMargin + layoutParams.bottomMargin
+                + mQSPanel.getMeasuredHeight() + getPaddingBottom());
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
-        // QSCustomizer will always be the height of the screen, but do this after
-        // other measuring to avoid changing the height of the QS.
+
+        if (mIosControlCenter != null) {
+            mIosControlCenter.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
+        }
         mQSCustomizer.measure(widthMeasureSpec,
-                MeasureSpec.makeMeasureSpec(getDisplayHeight(), MeasureSpec.EXACTLY));
+                MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
     }
 
 
@@ -292,12 +304,40 @@ public class QSContainerImpl extends FrameLayout implements
 
     public void updateExpansion() {
         int height = calculateContainerHeight();
-        setBottom(getTop() + height);
+        setBottom(getTop() + (mQsExpansion > 0f && !mQsDisabled && !mQSCustomizer.isCustomizing()
+                ? getMeasuredHeight() : height));
         mQSDetail.setBottom(getTop() + height);
-        // Pin QS Footer to the bottom of the panel.
         mQSFooter.setTranslationY(height - mQSFooter.getHeight());
         mBackground.setTop(mQSPanel.getTop());
         mBackground.setBottom(height);
+
+        if (mIosControlCenter != null) {
+            if (mQsExpansion > 0f && !mQsDisabled && !mQSCustomizer.isCustomizing()) {
+                if (mIosControlCenter.getVisibility() != View.VISIBLE) {
+                    // Capture actual live screen BEFORE revealing Control Center so CC never captures itself
+                    mIosControlCenter.prepareForOpen();
+                    mIosControlCenter.setVisibility(View.VISIBLE);
+                    mIosControlCenter.post(mIosControlCenter::refreshAllStates);
+                }
+                mIosControlCenter.setReveal(mQsExpansion);
+                mQSPanel.setAlpha(0f);
+                mQSFooter.setAlpha(0f);
+                mBackground.setAlpha(0f);
+                mBackgroundGradient.setAlpha(0f);
+                mHeader.setAlpha(0f);
+            } else {
+                if (mIosControlCenter.getVisibility() != View.GONE) {
+                    mIosControlCenter.setVisibility(View.GONE);
+                    mIosControlCenter.finishReveal();
+                }
+                // Notification Center (swipe left): keep ALL legacy Android QS tiles & dark box hidden!
+                mQSPanel.setAlpha(0f);
+                mQSFooter.setAlpha(0f);
+                mBackground.setAlpha(0f);
+                mBackgroundGradient.setAlpha(0f);
+                mHeader.setAlpha(1f);
+            }
+        }
     }
 
     protected int calculateContainerHeight() {
@@ -320,6 +360,7 @@ public class QSContainerImpl extends FrameLayout implements
 
     public void setExpansion(float expansion) {
         mQsExpansion = expansion;
+        com.android.systemui.statusbar.notification.stack.StackScrollAlgorithm.sIosQsExpanded = expansion > 0f;
         updateExpansion();
     }
 
@@ -431,151 +472,5 @@ public class QSContainerImpl extends FrameLayout implements
         mHeaderImageHeight = Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, mImageHeight,
                 getResources().getDisplayMetrics()));
-    }
-
-    private static final int XMAS_QS_SWAGS = 6;
-    private static final int[] XMAS_QS_BAUBLES = new int[] {
-        0xFFDC2626, 0xFFF6C945, 0xFF1E7A44
-    };
-    private final Paint mXmasQsPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path mXmasQsBackPath = new Path();
-    private final Path mXmasQsFrontPath = new Path();
-    private final Path mXmasQsSnowPath = new Path();
-    private final float[] mXmasPeakX = new float[XMAS_QS_SWAGS + 1];
-    private final float[] mXmasBaubleX = new float[XMAS_QS_SWAGS];
-    private final float[] mXmasBaubleY = new float[XMAS_QS_SWAGS];
-    private int mXmasQsCachedLeft = -1;
-    private int mXmasQsCachedWidth = -1;
-    private int mXmasQsCachedTop = -1;
-    private float mXmasQsCachedD = -1f;
-
-    private static void addSnowflake(Path path, float cx, float cy, float r) {
-        final float c60 = 0.5f;
-        final float s60 = 0.8660254f;
-        path.moveTo(cx, cy - r);
-        path.lineTo(cx, cy + r);
-        path.moveTo(cx - r * s60, cy - r * c60);
-        path.lineTo(cx + r * s60, cy + r * c60);
-        path.moveTo(cx + r * s60, cy - r * c60);
-        path.lineTo(cx - r * s60, cy + r * c60);
-        final float cr = r * 0.36f;
-        path.moveTo(cx, cy - cr);
-        path.lineTo(cx + cr, cy);
-        path.lineTo(cx, cy + cr);
-        path.lineTo(cx - cr, cy);
-        path.close();
-    }
-
-    private void rebuildXmasQsCache(int left, int width, int top, float d) {
-        mXmasQsCachedLeft = left;
-        mXmasQsCachedWidth = width;
-        mXmasQsCachedTop = top;
-        mXmasQsCachedD = d;
-
-        final float margin = 20f * d;
-        final float span = Math.max(1f, width - margin * 2f);
-        final float segW = span / XMAS_QS_SWAGS;
-        final float yTop = top + 4.0f * d;
-        final float sag = 8.5f * d;
-
-        mXmasQsBackPath.reset();
-        mXmasQsFrontPath.reset();
-        mXmasQsSnowPath.reset();
-        mXmasQsBackPath.moveTo(left + margin, yTop);
-        mXmasQsFrontPath.moveTo(left + margin, yTop + 0.7f * d);
-
-        for (int i = 0; i < XMAS_QS_SWAGS; i++) {
-            float x0 = left + margin + i * segW;
-            float xm = x0 + segW * 0.5f;
-            float x1 = x0 + segW;
-            mXmasPeakX[i] = x0;
-            mXmasQsBackPath.quadTo(xm, yTop + sag, x1, yTop);
-            mXmasQsFrontPath.quadTo(xm, yTop + sag - 1.2f * d, x1, yTop + 0.7f * d);
-            mXmasBaubleX[i] = xm;
-            mXmasBaubleY[i] = yTop + sag * 0.52f + 4.8f * d;
-        }
-        mXmasPeakX[XMAS_QS_SWAGS] = left + margin + span;
-
-        addSnowflake(mXmasQsSnowPath, mXmasPeakX[0], yTop + 4.2f * d, 3.6f * d);
-        addSnowflake(mXmasQsSnowPath, mXmasPeakX[XMAS_QS_SWAGS], yTop + 4.2f * d, 3.6f * d);
-        addSnowflake(mXmasQsSnowPath, mXmasPeakX[2], yTop + 3.0f * d, 2.7f * d);
-        addSnowflake(mXmasQsSnowPath, mXmasPeakX[4], yTop + 3.0f * d, 2.7f * d);
-    }
-
-    @Override
-    protected void dispatchDraw(Canvas canvas) {
-        super.dispatchDraw(canvas);
-        if (mQsExpansion < 0.25f || mBackground == null) return;
-        final int left = mBackground.getLeft();
-        final int right = mBackground.getRight();
-        final int top = mBackground.getTop();
-        final int width = right - left;
-        if (width <= 0) return;
-
-        final float d = getResources().getDisplayMetrics().density;
-        if (left != mXmasQsCachedLeft || width != mXmasQsCachedWidth
-                || top != mXmasQsCachedTop || d != mXmasQsCachedD) {
-            rebuildXmasQsCache(left, width, top, d);
-        }
-
-        final float alphaScale = Math.min(1f, (mQsExpansion - 0.25f) / 0.5f);
-        final int baseAlpha = Math.round(240 * alphaScale);
-        final float yTop = top + 4.0f * d;
-
-        mXmasQsPaint.setStyle(Paint.Style.STROKE);
-        mXmasQsPaint.setStrokeCap(Paint.Cap.ROUND);
-        mXmasQsPaint.setStrokeWidth(4.2f * d);
-        mXmasQsPaint.setColor(0xFF14532D);
-        mXmasQsPaint.setAlpha(baseAlpha);
-        canvas.drawPath(mXmasQsBackPath, mXmasQsPaint);
-
-        mXmasQsPaint.setStrokeWidth(1.9f * d);
-        mXmasQsPaint.setColor(0xFF228B4E);
-        mXmasQsPaint.setAlpha(baseAlpha);
-        canvas.drawPath(mXmasQsFrontPath, mXmasQsPaint);
-
-        final float baubleR = 3.8f * d;
-        for (int i = 0; i < XMAS_QS_SWAGS; i++) {
-            float xm = mXmasBaubleX[i];
-            float ym = mXmasBaubleY[i];
-
-            mXmasQsPaint.setStyle(Paint.Style.STROKE);
-            mXmasQsPaint.setStrokeWidth(0.9f * d);
-            mXmasQsPaint.setColor(0xFFF6C945);
-            mXmasQsPaint.setAlpha(baseAlpha);
-            canvas.drawLine(xm, ym - baubleR - 2.2f * d, xm, ym - baubleR, mXmasQsPaint);
-
-            mXmasQsPaint.setStyle(Paint.Style.FILL);
-            mXmasQsPaint.setColor(0xFFF6C945);
-            mXmasQsPaint.setAlpha(baseAlpha);
-            canvas.drawRect(xm - 1.4f * d, ym - baubleR - 0.9f * d,
-                    xm + 1.4f * d, ym - baubleR + 0.6f * d, mXmasQsPaint);
-
-            mXmasQsPaint.setColor(XMAS_QS_BAUBLES[i % XMAS_QS_BAUBLES.length]);
-            mXmasQsPaint.setAlpha(baseAlpha);
-            canvas.drawCircle(xm, ym, baubleR, mXmasQsPaint);
-
-            mXmasQsPaint.setColor(0xFFFFFFFF);
-            mXmasQsPaint.setAlpha(Math.round(205 * alphaScale));
-            canvas.drawCircle(xm - baubleR * 0.34f, ym - baubleR * 0.34f, 1.05f * d, mXmasQsPaint);
-        }
-
-        mXmasQsPaint.setStyle(Paint.Style.FILL);
-        for (int i = 1; i < XMAS_QS_SWAGS; i++) {
-            float px = mXmasPeakX[i];
-            mXmasQsPaint.setColor(0xFFF6C945);
-            mXmasQsPaint.setAlpha(baseAlpha);
-            canvas.drawCircle(px, yTop + 0.8f * d, 1.8f * d, mXmasQsPaint);
-            mXmasQsPaint.setColor(0xFFDC2626);
-            mXmasQsPaint.setAlpha(baseAlpha);
-            canvas.drawCircle(px - 1.6f * d, yTop + 2.2f * d, 1.25f * d, mXmasQsPaint);
-            canvas.drawCircle(px + 1.6f * d, yTop + 2.2f * d, 1.25f * d, mXmasQsPaint);
-        }
-
-        mXmasQsPaint.setStyle(Paint.Style.STROKE);
-        mXmasQsPaint.setStrokeWidth(1.05f * d);
-        mXmasQsPaint.setColor(0xFFFFFFFF);
-        mXmasQsPaint.setAlpha(Math.round(210 * alphaScale));
-        canvas.drawPath(mXmasQsSnowPath, mXmasQsPaint);
     }
 }

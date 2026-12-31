@@ -212,24 +212,14 @@ public class KeyguardStatusBarView extends RelativeLayout
         } else if (mMultiUserSwitch.getParent() == mStatusIconArea && mKeyguardUserSwitcherShowing) {
             mStatusIconArea.removeView(mMultiUserSwitch);
         }
-        if (mKeyguardUserSwitcher == null) {
-            // If we have no keyguard switcher, the screen width is under 600dp. In this case,
-            // we only show the multi-user switch if it's enabled through UserManager as well as
-            // by the user.
-            if (mMultiUserSwitch.isMultiUserEnabled()) {
-                mMultiUserSwitch.setVisibility(mHideContents ? View.INVISIBLE : View.VISIBLE);
-            } else {
-                mMultiUserSwitch.setVisibility(View.GONE);
-            }
+        if (mMultiUserSwitch != null) {
+            // Keep iOS Lockscreen & Notification Center top-right clean (no green user avatar circle)
+            mMultiUserSwitch.setVisibility(View.GONE);
         }
         if (mCarrierLabel != null) {
-            if (mShowCarrierLabel == 1 || mShowCarrierLabel == 3) {
-                mCarrierLabel.setVisibility(mHideContents ? View.INVISIBLE : View.VISIBLE);
-                mCarrierLabel.setSelected(true);
-            } else {
-                mCarrierLabel.setVisibility(View.GONE);
-                mCarrierLabel.setSelected(false);
-            }
+            // iOS 27 Lockscreen: always show carrier name on top-left (Ref #1 & Ref #3)
+            mCarrierLabel.setVisibility(mHideContents ? View.INVISIBLE : View.VISIBLE);
+            mCarrierLabel.setSelected(true);
         }
     }
 

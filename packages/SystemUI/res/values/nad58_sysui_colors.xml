@@ -1,19 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nad58_pill_bg">#FFE8F2EC</color>
-    <color name="nad58_pill_fg">#FF14241A</color>
-    <color name="nad58_power_card">#FFFDF8F6</color>
-    <color name="nad58_power_badge">#FFF8E4E2</color>
-    <color name="nad58_power_icon">#FFB91C1C</color>
-    <color name="nad58_power_text">#FF1C1514</color>
-    <!-- Christmas Light Mode QS tokens -->
-    <color name="nad58_qs_bright_track">#FFCEE0D4</color>
-    <color name="nad58_qs_bright_fill">#FFB91C1C</color>
-    <color name="nad58_qs_bright_sun">#FF7F1D1D</color>
-    <color name="nad58_qs_footer_dark_bg">#FF166534</color>
-    <color name="nad58_qs_footer_dark_fg">#FFFFFFFF</color>
-    <color name="nad58_qs_footer_accent_bg">#FFB91C1C</color>
+    <color name="nad58_pill_bg">#FFE8EDF5</color>
+    <color name="nad58_pill_fg">#FF1A1C1E</color>
+    <color name="nad58_power_card">#FFFFFFFF</color>
+    <color name="nad58_power_badge">#FFD8E2FF</color>
+    <color name="nad58_power_icon">#FF1B6EF3</color>
+    <color name="nad58_power_text">#FF1A1C1E</color>
+    <color name="nad58_qs_bright_track">#FFD7DEE9</color>
+    <color name="nad58_qs_bright_fill">#FF1B6EF3</color>
+    <color name="nad58_qs_bright_sun">#FFFFFFFF</color>
+    <color name="nad58_qs_footer_dark_bg">#FFE8EDF5</color>
+    <color name="nad58_qs_footer_dark_fg">#FF1A1C1E</color>
+    <color name="nad58_qs_footer_accent_bg">#FF1B6EF3</color>
     <color name="nad58_qs_footer_accent_fg">#FFFFFFFF</color>
-    <color name="nad58_qs_detail_bg">#FFFDF8F6</color>
-    <color name="nad58_qs_detail_fg">#FF1C1514</color>
+    <color name="nad58_qs_detail_bg">#FFF7F9FC</color>
+    <color name="nad58_qs_detail_fg">#FF1A1C1E</color>
 </resources>

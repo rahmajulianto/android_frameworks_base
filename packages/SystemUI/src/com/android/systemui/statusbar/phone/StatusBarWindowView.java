@@ -951,7 +951,7 @@ public class StatusBarWindowView extends FrameLayout {
     public void setStatusBarWindowViewOptions() {
         ContentResolver resolver = mContext.getContentResolver();
         int isQsQuickPulldown = Settings.System.getIntForUser(resolver,
-                Settings.System.STATUS_BAR_QUICK_QS_PULLDOWN, 0, UserHandle.USER_CURRENT);
+                Settings.System.STATUS_BAR_QUICK_QS_PULLDOWN, 1, UserHandle.USER_CURRENT);
         if (mNotificationPanel != null) {
             mNotificationPanel.setQsQuickPulldown(isQsQuickPulldown);
         }

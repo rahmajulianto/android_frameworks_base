@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Native Android 17 -> Android 10 Background Blur & Liquid Glass XML Configuration.
+  All parameters remain pure XML resources separated from the native GLES renderer.
+-->
+<resources>
+    <bool name="glass_blur_enabled">false</bool>
+    <integer name="glass_blur_radius">36</integer>
+    <integer name="glass_blur_max_radius">150</integer>
+    <integer name="glass_blur_min_radius">0</integer>
+    <color name="glass_tint_color">#471C1C1E</color>
+    <item name="glass_tint_alpha" format="float" type="dimen">0.28</item>
+    <dimen name="glass_corner_radius">24dp</dimen>
+    <dimen name="glass_border_width">1dp</dimen>
+    <item name="glass_border_alpha" format="float" type="dimen">0.22</item>
+    <item name="glass_highlight_alpha" format="float" type="dimen">0.18</item>
+    <item name="glass_saturation" format="float" type="dimen">1.12</item>
+    <item name="glass_refraction_strength" format="float" type="dimen">0.35</item>
+    <item name="glass_distortion_strength" format="float" type="dimen">0.15</item>
+    <integer name="glass_downsample_factor">4</integer>
+    <integer name="glass_animation_duration">260</integer>
+    <!-- 0=low (battery/thermal), 1=balanced (Adreno 512 default), 2=high -->
+    <integer name="glass_performance_mode">1</integer>
+</resources>

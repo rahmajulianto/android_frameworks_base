@@ -3921,4 +3921,22 @@
   <java-symbol type="bool" name="config_automotiveHideNavBarForKeyboard" />
   <java-symbol type="bool" name="reset_geo_fencing_check_after_boot_or_apm" />
   <java-symbol type="bool" name="config_enableAutoSuspend" />
+
+  <!-- Native Android 17 -> Android 10 Background Blur & Liquid Glass XML resources -->
+  <java-symbol type="bool" name="glass_blur_enabled" />
+  <java-symbol type="integer" name="glass_blur_radius" />
+  <java-symbol type="integer" name="glass_blur_max_radius" />
+  <java-symbol type="integer" name="glass_blur_min_radius" />
+  <java-symbol type="color" name="glass_tint_color" />
+  <java-symbol type="dimen" name="glass_tint_alpha" />
+  <java-symbol type="dimen" name="glass_corner_radius" />
+  <java-symbol type="dimen" name="glass_border_width" />
+  <java-symbol type="dimen" name="glass_border_alpha" />
+  <java-symbol type="dimen" name="glass_highlight_alpha" />
+  <java-symbol type="dimen" name="glass_saturation" />
+  <java-symbol type="dimen" name="glass_refraction_strength" />
+  <java-symbol type="dimen" name="glass_distortion_strength" />
+  <java-symbol type="integer" name="glass_downsample_factor" />
+  <java-symbol type="integer" name="glass_animation_duration" />
+  <java-symbol type="integer" name="glass_performance_mode" />
 </resources>
