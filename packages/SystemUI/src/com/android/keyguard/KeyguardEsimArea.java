@@ -33,6 +33,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 /***
  * This button is used by the device with embedded SIM card to disable current carrier to unlock
@@ -62,6 +63,7 @@ class KeyguardEsimArea extends Button implements View.OnClickListener {
                         AlertDialog alertDialog = builder.create();
                         alertDialog.getWindow().setType(
                                 WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG);
+                        IosDialogGlass.apply(alertDialog);
                         alertDialog.show();
                     }
                 }

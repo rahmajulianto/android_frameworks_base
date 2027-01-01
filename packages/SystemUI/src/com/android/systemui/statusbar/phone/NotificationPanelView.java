@@ -61,6 +61,7 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.FrameLayout;
@@ -91,6 +92,7 @@ import com.android.systemui.plugins.statusbar.StatusBarStateController.StateList
 import com.android.systemui.qs.QSFragment;
 import com.android.systemui.qs.ios.IosNotificationCurtainView;
 import com.android.systemui.qs.ios.IosLiquidGlassEngine;
+import com.android.systemui.statusbar.NotificationShadeDepthController;
 import com.android.systemui.statusbar.notification.stack.StackScrollAlgorithm;
 import com.android.systemui.statusbar.CommandQueue;
 import com.android.systemui.statusbar.FlingAnimationUtils;
@@ -252,6 +254,25 @@ public class NotificationPanelView extends PanelView implements
     @VisibleForTesting
     protected KeyguardStatusView mKeyguardStatusView;
     private IosNotificationCurtainView mIosNcCurtain;
+    // Header geometry in dp above the lower edge of the header row, measured from the reference.
+    private static final float NC_TITLE_BASELINE_DP = 14.1f;
+    private static final float NC_TITLE_START_DP = 21f;
+    private static final float NC_TITLE_SP = 28f;
+    private static final float NC_CLOSE_CENTER_DP = 25.9f;
+    private static final float NC_CLOSE_END_DP = 27.2f;
+    private static final float NC_CLOSE_SIZE_DP = 37.3f;
+    private View mStyledNcHeader;
+    private int mNcStatusInk = -1;
+    private int mNcHeaderInk = -1;
+    private boolean mNcPreDrawAdded;
+    // The depth controller keeps the arrays it was given, so the next frame uses the other set.
+    private final float[] mGlassNext = new float[10];
+    private float[] mGlassSent;
+    /** Cards move without the panel being redrawn, so their blur follows on every frame. */
+    private final ViewTreeObserver.OnPreDrawListener mNcPreDraw = () -> {
+        updateNotificationGlass();
+        return true;
+    };
     protected NotificationsQuickSettingsContainer mNotificationContainerParent;
     protected NotificationStackScrollLayout mNotificationStackScroller;
     private boolean mAnimateNextPositionUpdate;
@@ -660,8 +681,8 @@ public class NotificationPanelView extends PanelView implements
                 R.dimen.max_notification_fadeout_height);
         mIndicationBottomPadding = getResources().getDimensionPixelSize(
                 R.dimen.keyguard_indication_bottom_padding);
-        mQsNotificationTopPadding = getResources().getDimensionPixelSize(
-                R.dimen.qs_notification_padding);
+        // The inset inside each card already gives the measured gap below the header.
+        mQsNotificationTopPadding = 0;
         mStatusBarHeight = getResources().getDimensionPixelSize(
                 com.android.internal.R.dimen.status_bar_height_portrait);
         mShelfHeight = getResources().getDimensionPixelSize(R.dimen.notification_shelf_height);
@@ -834,6 +855,7 @@ public class NotificationPanelView extends PanelView implements
         if (mQsSizeChangeAnimator == null && mQs != null) {
             mQs.setHeightOverride(mQs.getDesiredHeight());
         }
+        styleNcHeader();
         updateMaxHeadsUpTranslation();
         updateGestureExclusionRect();
         if (mExpandAfterLayoutRunnable != null) {
@@ -1402,7 +1424,7 @@ public class NotificationPanelView extends PanelView implements
         if (mDirectControls && !isFullyCollapsed()) return false;
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN && getExpandedFraction() == 1f
-                && mBarState != StatusBarState.KEYGUARD && !mQsExpanded
+                && mBarState != StatusBarState.KEYGUARD && !mQsExpanded && !isNcSheet()
                 && mQsExpansionEnabled && !isQSEventBlocked()) {
 
             // Down in the empty area while fully expanded - go to QS.
@@ -1985,6 +2007,12 @@ public class NotificationPanelView extends PanelView implements
                 && !mExpandingFromHeadsUp) {
             headerY = (getExpandedFraction() - 1f) * getHeight();
         }
+        // The inline glass clock is outside mBigClockContainer. Fade its own layer too.
+        if (mKeyguardStatusView != null) {
+            float alpha = mQsMaxExpansionHeight > mQsMinExpansionHeight
+                    ? 1f - MathUtils.saturate(qsExpansionFraction * 2f) : 1f;
+            mKeyguardStatusView.setTransitionAlpha(alpha);
+        }
         mQs.setQsExpansion(qsExpansionFraction, headerY);
         mNotificationStackScroller.setQsExpansionFraction(qsExpansionFraction);
     }
@@ -2174,7 +2202,9 @@ public class NotificationPanelView extends PanelView implements
      * @return Whether we should intercept a gesture to open Quick Settings.
      */
     private boolean shouldQuickSettingsIntercept(float x, float y, float yDiff) {
-        if (mDirectControls || !mQsExpansionEnabled || mCollapsedOnDown || isQSEventBlocked()
+        // Notification Center never turns into Control Center, as in the reference.
+        if (mDirectControls || isNcSheet() || !mQsExpansionEnabled || mCollapsedOnDown
+                || isQSEventBlocked()
                 || (mKeyguardShowing && mKeyguardBypassController.getBypassEnabled())) {
             return false;
         }
@@ -2221,6 +2251,11 @@ public class NotificationPanelView extends PanelView implements
             maxHeight = calculatePanelHeightQsExpanded();
         } else {
             maxHeight = calculatePanelHeightShade();
+            if (mBarState == StatusBarState.SHADE && !mKeyguardShowing && !mDirectControls) {
+                // The sheet covers the screen even with few notifications. Using its real height
+                // keeps it under the finger.
+                maxHeight = Math.max(maxHeight, getHeight());
+            }
         }
         maxHeight = Math.max(min, maxHeight);
         return maxHeight;
@@ -2906,7 +2941,8 @@ public class NotificationPanelView extends PanelView implements
 
     @Override
     protected boolean fullyExpandedClearAllVisible() {
-        return mNotificationStackScroller.isFooterViewNotGone()
+        // Stopping short of the end and jumping would be visible on a sheet.
+        return mBarState != StatusBarState.SHADE && mNotificationStackScroller.isFooterViewNotGone()
                 && mNotificationStackScroller.isScrolledToBottom() && !mQsExpandImmediate;
     }
 
@@ -3033,8 +3069,127 @@ public class NotificationPanelView extends PanelView implements
         }
     }
 
+    /**
+     * Gives the compositor the sheet as one pane of glass. The cards lie on it and only add a film
+     * and a hairline, so the app behind stays visible through all of them.
+     */
+    private void updateNotificationGlass() {
+        boolean open = mIosNcCurtain != null && mIosNcCurtain.isShown()
+                && IosLiquidGlassEngine.get(getContext()).isNativeLiveBlurEnabled();
+        if (!open) {
+            if (mGlassSent == null) return;
+            mGlassSent = null;
+            NotificationShadeDepthController.get(getContext()).setGlassRegions(this, null);
+            return;
+        }
+        mIosNcCurtain.getSheetRegion(mGlassNext);
+        if (mNotificationStackScroller != null) {
+            mIosNcCurtain.setCardsBottom(mNotificationStackScroller.getY()
+                    + mNotificationStackScroller.getBottomMostNotificationBottom());
+        }
+        mGlassSent = mGlassNext.clone();
+        java.util.ArrayList<float[]> glass = new java.util.ArrayList<>();
+        glass.add(mGlassSent);
+        addCardGlass(glass);
+        NotificationShadeDepthController.get(getContext()).setGlassRegions(this, glass);
+    }
+
+    /** Every fully visible card bends what is behind its edge, like a control does. */
+    private void addCardGlass(java.util.List<float[]> glass) {
+        if (mNotificationStackScroller == null || mNotificationStackScroller.getAlpha() < 0.99f
+                || mNotificationStackScroller.getVisibility() != View.VISIBLE) return;
+        int[] pos = new int[2];
+        for (int i = 0; i < mNotificationStackScroller.getChildCount() && glass.size() < 14; i++) {
+            View child = mNotificationStackScroller.getChildAt(i);
+            if (!(child instanceof ExpandableNotificationRow)
+                    || child.getVisibility() != View.VISIBLE) continue;
+            ExpandableNotificationRow row = (ExpandableNotificationRow) child;
+            int height = row.getActualHeight();
+            if (row.getClipTopAmount() > 0 || row.getClipBottomAmount() > 0 || height < 20
+                    || row.getAlpha() < 0.99f || row.getScaleX() != 1f) continue;
+            row.getLocationInWindow(pos);
+            float x = pos[0] + row.getTranslation();
+            // Same shape as the card itself, see NotificationBackgroundView.
+            float d = getResources().getDisplayMetrics().density;
+            float ix = com.android.systemui.statusbar.notification.row
+                    .NotificationBackgroundView.IOS_CARD_INSET_X_DP * d;
+            float iy = com.android.systemui.statusbar.notification.row
+                    .NotificationBackgroundView.IOS_CARD_INSET_Y_DP * d;
+            float r = Math.min(height / 2f - iy, com.android.systemui.statusbar.notification.row
+                    .NotificationBackgroundView.IOS_CARD_CORNER_DP * d);
+            glass.add(new float[] {mGlassSent[0], 1f, x + ix, pos[1] + iy,
+                    x + row.getWidth() - ix, pos[1] + height - iy, r, r, r, r});
+        }
+    }
+
+    private void setNcPreDraw(boolean enabled) {
+        if (enabled == mNcPreDrawAdded) return;
+        mNcPreDrawAdded = enabled;
+        if (enabled) getViewTreeObserver().addOnPreDrawListener(mNcPreDraw);
+        else getViewTreeObserver().removeOnPreDrawListener(mNcPreDraw);
+    }
+
+    /** Moves the title and the round button of the panel header to the measured places. */
+    private void styleNcHeader() {
+        View header = mQs != null ? mQs.getHeader() : null;
+        if (header == null) return;
+        View row = header.findViewById(R.id.ios_nc_header_row);
+        android.widget.TextView title = header.findViewById(R.id.ios_nc_title);
+        View close = header.findViewById(R.id.ios_nc_clear_btn);
+        if (row == null || title == null || close == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        if (mStyledNcHeader != header) {
+            mStyledNcHeader = header;
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, NC_TITLE_SP);
+            title.setLetterSpacing(0f);
+            java.io.File font = new java.io.File("/system/fonts/SFProDisplay-Regular.ttf");
+            if (font.exists()) {
+                title.setTypeface(android.graphics.Typeface.createFromFile(font));
+            }
+            ViewGroup.LayoutParams lp = close.getLayoutParams();
+            lp.width = lp.height = Math.round(NC_CLOSE_SIZE_DP * density);
+            close.setLayoutParams(lp);
+            // Both views sit partly in the padding of the row.
+            ((ViewGroup) row).setClipToPadding(false);
+            ((ViewGroup) row).setClipChildren(false);
+        }
+        // The header puts its side margin on this row as well; without it the button fits.
+        ViewGroup.MarginLayoutParams rowLp = (ViewGroup.MarginLayoutParams) row.getLayoutParams();
+        if (rowLp.leftMargin != 0 || rowLp.rightMargin != 0) {
+            rowLp.leftMargin = rowLp.rightMargin = 0;
+            row.setLayoutParams(rowLp);
+        }
+        if (row.getHeight() == 0 || title.getHeight() == 0) return;
+        // Offsets are relative to the panel, not to the nested margins the header adds.
+        int rowLeft = 0;
+        for (View v = row; v != null && v != mQsFrame; v = (View) v.getParent()) {
+            rowLeft += v.getLeft();
+            if (!(v.getParent() instanceof View)) return;
+        }
+        float width = mQsFrame.getWidth();
+        boolean rtl = row.getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        float start = NC_TITLE_START_DP * density;
+        title.setTranslationX(rtl ? width - start - rowLeft - title.getRight()
+                : start - rowLeft - title.getLeft());
+        title.setTranslationY(row.getHeight() - NC_TITLE_BASELINE_DP * density
+                - title.getTop() - title.getBaseline());
+        float end = NC_CLOSE_END_DP * density;
+        close.setTranslationX((rtl ? end : width - end) - rowLeft
+                - (close.getLeft() + close.getRight()) * 0.5f);
+        close.setTranslationY(row.getHeight() - NC_CLOSE_CENTER_DP * density
+                - (close.getTop() + close.getBottom()) * 0.5f);
+    }
+
+    /** True while the Notification Center moves as one sheet with the finger. */
+    private boolean isNcSheet() {
+        return mIosNcCurtain != null && mIosNcCurtain.getVisibility() == View.VISIBLE
+                && mBarState == StatusBarState.SHADE && !mExpandingFromHeadsUp
+                && !mHeadsUpManager.hasPinnedHeadsUp();
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        updateNotificationGlass();
         super.dispatchDraw(canvas);
         if (mCurrentPanelAlpha != 255) {
             canvas.drawRect(0, 0, canvas.getWidth(), canvas.getHeight(), mAlphaPaint);
@@ -3252,6 +3407,13 @@ public class NotificationPanelView extends PanelView implements
         if (mKeyguardBypassController.getBypassEnabled() && isOnKeyguard()) {
             // The expandedHeight is always the full panel Height when bypassing
             expandedHeight = getMaxPanelHeightNonBypass();
+        }
+        if (isNcSheet()) {
+            // Lay the cards out as if fully open and slide them with the clock and the header.
+            mNotificationStackScroller.setTranslationY((getExpandedFraction() - 1f) * getHeight());
+            expandedHeight = Math.max(expandedHeight, getMaxPanelHeight());
+        } else {
+            mNotificationStackScroller.setTranslationY(0f);
         }
         mNotificationStackScroller.setExpandedHeight(expandedHeight);
         updateKeyguardBottomAreaAlpha();
@@ -3841,18 +4003,48 @@ public class NotificationPanelView extends PanelView implements
             int visibility = showIcons ? View.VISIBLE : View.INVISIBLE;
             if (mKeyguardStatusBar.getVisibility() != visibility) {
                 mKeyguardStatusBar.setVisibility(visibility);
+                mKeyguardStatusBar.setNotificationShadeVisible(showIcons);
             }
-            mKeyguardStatusBar.setAlpha(showIcons
-                    ? MathUtils.saturate((getExpandedFraction() - 0.65f) / 0.35f) : 1f);
+            // The status icons belong to the sheet and arrive with it.
+            mKeyguardStatusBar.setTranslationY(showIcons
+                    ? (MathUtils.saturate(getExpandedFraction()) - 1f) * getHeight() : 0f);
+            mKeyguardStatusBar.setAlpha(1f);
+        } else if (mKeyguardStatusBar != null) {
+            mKeyguardStatusBar.setTranslationY(0f);
         }
         if (showNcCurtain) {
             if (mIosNcCurtain.getVisibility() != View.VISIBLE) {
+                // Opening without a touch on the status bar has not looked at the app yet.
+                IosLiquidGlassEngine engine = IosLiquidGlassEngine.get(getContext());
+                if (!engine.isCaptureActive()) engine.beginCapture();
                 mIosNcCurtain.prepareForOpen();
                 mIosNcCurtain.setVisibility(View.VISIBLE);
+                mNcStatusInk = -1;
+                mNcHeaderInk = -1;
+                styleNcHeader();
+                setNcPreDraw(true);
             }
             mIosNcCurtain.setReveal(MathUtils.saturate(getExpandedFraction()));
+            int headerInk = mIosNcCurtain.isHeaderInkDark() ? 1 : 0;
+            if (headerInk != mNcHeaderInk && mQs != null && mQs.getHeader() != null) {
+                // The button paints the title in the same ink when it draws.
+                View close = mQs.getHeader().findViewById(R.id.ios_nc_clear_btn);
+                if (close != null) {
+                    mNcHeaderInk = headerInk;
+                    close.invalidate();
+                }
+            }
+            int statusInk = mIosNcCurtain.isStatusInkDark() ? 1 : 0;
+            if (statusInk != mNcStatusInk && mKeyguardStatusBar != null
+                    && mKeyguardStatusBar.getVisibility() == View.VISIBLE) {
+                mNcStatusInk = statusInk;
+                mKeyguardStatusBar.setNotificationShadeVisible(true);
+            }
         } else if (mIosNcCurtain.getVisibility() != View.GONE) {
             mIosNcCurtain.setReveal(0f);
+            NotificationShadeDepthController.get(getContext()).setGlassRegions(this, null);
+            mGlassSent = null;
+            setNcPreDraw(false);
             mIosNcCurtain.setLayerType(View.LAYER_TYPE_NONE, null);
             mIosNcCurtain.setVisibility(View.GONE);
         }

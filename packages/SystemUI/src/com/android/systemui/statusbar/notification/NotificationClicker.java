@@ -73,6 +73,12 @@ public final class NotificationClicker implements View.OnClickListener {
             // the notifications.
             return;
         }
+        if (row.isCollapsedStack() && row.getNotificationChildren().size() > 1) {
+            // A tap on a stack fans it out, a tap on one of its cards then opens the app.
+            row.expandStack();
+            return;
+        }
+        if (!hasTarget(row, sbn.getNotification())) return;
 
         // Mark notification for one frame.
         row.setJustClicked(true);
@@ -94,11 +100,16 @@ public final class NotificationClicker implements View.OnClickListener {
      */
     public void register(ExpandableNotificationRow row, StatusBarNotification sbn) {
         Notification notification = sbn.getNotification();
-        if (notification.contentIntent != null || notification.fullScreenIntent != null
-                || row.getEntry().isBubble()) {
+        // A summary without an intent still has to open its stack.
+        if (hasTarget(row, notification) || notification.isGroupSummary()) {
             row.setOnClickListener(this);
         } else {
             row.setOnClickListener(null);
         }
+    }
+
+    private static boolean hasTarget(ExpandableNotificationRow row, Notification notification) {
+        return notification.contentIntent != null || notification.fullScreenIntent != null
+                || row.getEntry().isBubble();
     }
 }

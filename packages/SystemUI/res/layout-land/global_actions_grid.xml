@@ -32,7 +32,6 @@
             android:paddingRight="@dimen/global_actions_grid_vertical_padding"
             android:paddingTop="@dimen/global_actions_grid_horizontal_padding"
             android:paddingBottom="@dimen/global_actions_grid_horizontal_padding"
-            android:background="?android:attr/colorBackgroundFloating"
         >
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -66,7 +65,6 @@
             android:paddingBottom="@dimen/global_actions_grid_horizontal_padding"
             android:orientation="horizontal"
             android:layoutDirection="ltr"
-            android:background="?android:attr/colorBackgroundFloating"
             android:gravity="center"
             android:translationZ="@dimen/global_actions_translate"
         />

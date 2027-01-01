@@ -210,6 +210,10 @@ public class LightBarController implements BatteryController.BatteryStateChangeC
         }
     }
 
+    public boolean hasLightStatusBar() {
+        return (mFullscreenStackVisibility & View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) != 0;
+    }
+
     private boolean isLight(int vis, int barMode, int flag) {
         boolean isTransparentBar = (barMode == MODE_TRANSPARENT
                 || barMode == MODE_LIGHTS_OUT_TRANSPARENT);

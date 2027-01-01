@@ -3,9 +3,9 @@
     <color name="nad58_pill_bg">#FFE8EDF5</color>
     <color name="nad58_pill_fg">#FF1A1C1E</color>
     <color name="nad58_power_card">#FFFFFFFF</color>
-    <color name="nad58_power_badge">#FFD8E2FF</color>
-    <color name="nad58_power_icon">#FF1B6EF3</color>
-    <color name="nad58_power_text">#FF1A1C1E</color>
+    <color name="nad58_power_badge">#F2FFFFFF</color>
+    <color name="nad58_power_icon">#FF1C1C1E</color>
+    <color name="nad58_power_text">#FFFFFFFF</color>
     <color name="nad58_qs_bright_track">#FFD7DEE9</color>
     <color name="nad58_qs_bright_fill">#FF1B6EF3</color>
     <color name="nad58_qs_bright_sun">#FFFFFFFF</color>

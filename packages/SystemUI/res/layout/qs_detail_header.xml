@@ -50,6 +50,9 @@
             android:visibility="gone"/>
 
         <Switch
+            android:thumb="@drawable/ios_switch_thumb"
+            android:track="@drawable/ios_switch_track"
+            android:switchMinWidth="0dp"
             android:id="@android:id/toggle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

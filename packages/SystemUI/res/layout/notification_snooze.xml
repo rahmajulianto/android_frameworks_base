@@ -21,7 +21,6 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:clickable="true"
-    android:background="@color/notification_guts_bg_color"
     android:theme="@style/Theme.SystemUI">
 
     <RelativeLayout

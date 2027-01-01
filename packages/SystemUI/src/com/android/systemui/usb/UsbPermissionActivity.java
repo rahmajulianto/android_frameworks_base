@@ -42,6 +42,7 @@ import android.widget.TextView;
 import com.android.internal.app.AlertActivity;
 import com.android.internal.app.AlertController;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 public class UsbPermissionActivity extends AlertActivity
         implements DialogInterface.OnClickListener, CheckBox.OnCheckedChangeListener {
@@ -118,6 +119,7 @@ public class UsbPermissionActivity extends AlertActivity
         }
 
         setupAlert();
+        IosDialogGlass.apply(getWindow());
     }
 
     @Override

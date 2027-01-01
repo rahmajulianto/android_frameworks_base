@@ -33,6 +33,7 @@ import androidx.preference.PreferenceFragment;
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.shared.plugins.PluginPrefs;
 
 public class TunerFragment extends PreferenceFragment {
@@ -131,7 +132,7 @@ public class TunerFragment extends PreferenceFragment {
     public static class TunerWarningFragment extends DialogFragment {
         @Override
         public Dialog onCreateDialog(Bundle savedInstanceState) {
-            return new AlertDialog.Builder(getContext())
+            AlertDialog dialog = new AlertDialog.Builder(getContext())
                     .setTitle(R.string.tuner_warning_title)
                     .setMessage(R.string.tuner_warning)
                     .setPositiveButton(R.string.got_it, new DialogInterface.OnClickListener() {
@@ -141,6 +142,8 @@ public class TunerFragment extends PreferenceFragment {
                                     SETTING_SEEN_TUNER_WARNING, 1);
                         }
                     }).show();
+            IosDialogGlass.apply(dialog.getWindow());
+            return dialog;
         }
     }
 }

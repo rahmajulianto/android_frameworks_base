@@ -42,6 +42,7 @@ import com.android.internal.telephony.IccCardConstants.State;
 import com.android.internal.telephony.PhoneConstants;
 import com.android.keyguard.KeyguardSecurityModel.SecurityMode;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 
 /**
@@ -369,6 +370,7 @@ public class KeyguardSimPukView extends KeyguardPinBasedInputView {
             mRemainingAttemptsDialog = builder.create();
             mRemainingAttemptsDialog.getWindow().setType(
                     WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG);
+            IosDialogGlass.apply(mRemainingAttemptsDialog);
         } else {
             mRemainingAttemptsDialog.setMessage(msg);
         }
@@ -399,6 +401,7 @@ public class KeyguardSimPukView extends KeyguardPinBasedInputView {
     }
 
     private void updateSim() {
+        IosDialogGlass.apply(getSimUnlockProgressDialog());
         getSimUnlockProgressDialog().show();
 
         if (mCheckSimPukThread == null) {

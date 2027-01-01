@@ -202,5 +202,13 @@ public abstract class MultiListLayout extends LinearLayout {
          * @param position The index of the item.
          */
         public abstract boolean shouldBeSeparated(int position);
+
+        /**
+         * Determines whether the item at the given index turns the device off.
+         * @param position The index of the item.
+         */
+        public boolean isPowerOff(int position) {
+            return false;
+        }
     }
 }

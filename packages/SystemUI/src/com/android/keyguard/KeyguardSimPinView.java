@@ -43,6 +43,7 @@ import com.android.internal.telephony.IccCardConstants.State;
 import com.android.internal.telephony.PhoneConstants;
 import com.android.keyguard.KeyguardSecurityModel.SecurityMode;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 /**
  * Displays a PIN pad for unlocking.
@@ -308,6 +309,7 @@ public class KeyguardSimPinView extends KeyguardPinBasedInputView {
             mRemainingAttemptsDialog = builder.create();
             mRemainingAttemptsDialog.getWindow().setType(
                     WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG);
+            IosDialogGlass.apply(mRemainingAttemptsDialog);
         } else {
             mRemainingAttemptsDialog.setMessage(msg);
         }
@@ -326,6 +328,7 @@ public class KeyguardSimPinView extends KeyguardPinBasedInputView {
             return;
         }
 
+        IosDialogGlass.apply(getSimUnlockProgressDialog());
         getSimUnlockProgressDialog().show();
 
         if (mCheckSimPinThread == null) {

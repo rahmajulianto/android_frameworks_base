@@ -356,7 +356,7 @@
 
     <!-- Whether or not to show the notification shelf that houses the icons of notifications that
      have been scrolled off-screen. -->
-    <bool name="config_showNotificationShelf">true</bool>
+    <bool name="config_showNotificationShelf">false</bool>
 
     <!-- Whether or not the notifications should always fade as they are dismissed. -->
     <bool name="config_fadeNotificationsOnDismiss">false</bool>

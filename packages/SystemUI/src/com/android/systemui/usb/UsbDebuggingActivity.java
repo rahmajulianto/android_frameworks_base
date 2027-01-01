@@ -42,6 +42,7 @@ import android.widget.Toast;
 import com.android.internal.app.AlertActivity;
 import com.android.internal.app.AlertController;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 public class UsbDebuggingActivity extends AlertActivity
                                   implements DialogInterface.OnClickListener {
@@ -89,6 +90,7 @@ public class UsbDebuggingActivity extends AlertActivity
         window.setCloseOnTouchOutside(false);
 
         setupAlert();
+        IosDialogGlass.apply(getWindow());
 
         // adding touch listener on affirmative button - checks if window is obscured
         // if obscured, do not let user give permissions (could be tapjacking involved)

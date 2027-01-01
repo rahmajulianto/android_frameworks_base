@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="luma_call_speaker">Speaker</string>
+    <string name="luma_call_mute">Bisukan</string>
+    <string name="luma_call_more">Lainnya, buka layar panggilan</string>
+    <string name="luma_call_end">Akhiri panggilan</string>
+    <string name="luma_call_info">Info kontak</string>
+    <string name="luma_call_answer">Terima</string>
+    <string name="luma_call_decline">Tolak</string>
+</resources>

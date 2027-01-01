@@ -68,6 +68,7 @@ import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto;
 import com.android.settingslib.Utils;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -588,6 +589,7 @@ public final class KeyboardShortcuts {
         synchronized (sLock) {
             // showKeyboardShortcutsDialog only if it has not been dismissed already
             if (sInstance != null) {
+                IosDialogGlass.apply(mKeyboardShortcutsDialog);
                 mKeyboardShortcutsDialog.show();
             }
         }

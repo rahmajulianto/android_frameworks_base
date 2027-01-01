@@ -46,13 +46,13 @@ public class IosBatteryDrawable extends Drawable {
     private boolean mPowerSave = false;
     private boolean mShowPercent = true;
     private int mFgColor = Color.WHITE;
-    private int mBorderColor = 0x94FFFFFF;
+    private int mBorderColor = 0x70FFFFFF;
     private int mTrackColor = 0x52FFFFFF;
 
     public IosBatteryDrawable(Context context) {
         mDensity = context.getResources().getDisplayMetrics().density;
         mBorderPaint.setStyle(Paint.Style.STROKE);
-        mBorderPaint.setStrokeWidth(0.95f * mDensity);
+        mBorderPaint.setStrokeWidth(0.90f * mDensity);
         mTrackPaint.setStyle(Paint.Style.FILL);
         mFillPaint.setStyle(Paint.Style.FILL);
         mNubPaint.setStyle(Paint.Style.FILL);
@@ -64,7 +64,7 @@ public class IosBatteryDrawable extends Drawable {
             if (sf.exists()) tf = Typeface.create(Typeface.createFromFile(sf), Typeface.BOLD);
         } catch (Throwable ignored) {}
         mTextPaint.setTypeface(tf);
-        mTextPaint.setFakeBoldText(true);
+        mTextPaint.setFakeBoldText(false);
         mTextPaint.setTextAlign(Paint.Align.CENTER);
         mTextPaint.setSubpixelText(true);
     }
@@ -105,7 +105,7 @@ public class IosBatteryDrawable extends Drawable {
     public void setColors(int fgColor, int bgColor, int singleToneColor) {
         mFgColor = singleToneColor != 0 ? singleToneColor : fgColor;
         boolean darkIcon = isColorDark(mFgColor);
-        mBorderColor = darkIcon ? 0x7A000000 : 0x94FFFFFF;
+        mBorderColor = darkIcon ? 0x70000000 : 0x70FFFFFF;
         mTrackColor = darkIcon ? 0x52000000 : 0x52FFFFFF;
         invalidateSelf();
     }
@@ -117,12 +117,12 @@ public class IosBatteryDrawable extends Drawable {
 
     @Override
     public int getIntrinsicWidth() {
-        return Math.round((mShowPercent ? 27.0f : 25.0f) * mDensity);
+        return Math.round((mShowPercent ? 27.0f : 28.0f) * mDensity);
     }
 
     @Override
     public int getIntrinsicHeight() {
-        return Math.round((mShowPercent ? 13.4f : 11.8f) * mDensity);
+        return Math.round((mShowPercent ? 13.4f : 15.5f) * mDensity);
     }
 
     @Override
@@ -130,7 +130,7 @@ public class IosBatteryDrawable extends Drawable {
         Rect b = getBounds();
         if (b.isEmpty()) return;
 
-        if (mShowPercent && !mCharging) {
+        if (mShowPercent) {
             drawSolidPercentPill(canvas, b);
         } else {
             drawOutlinedPill(canvas, b);
@@ -194,8 +194,17 @@ public class IosBatteryDrawable extends Drawable {
         Paint.FontMetrics fm = mTextPaint.getFontMetrics();
         float textY = mOuterRect.centerY() - (fm.ascent + fm.descent) * 0.5f;
         float textX = mOuterRect.centerX();
+        if (mCharging) {
+            float gap = h * 0.49f;
+            mTextPaint.setTextSize(Math.min(textSp * mDensity,
+                    textSp * mDensity * (bodyW - gap - mDensity) / mTextPaint.measureText(pct)));
+            Paint.FontMetrics metrics = mTextPaint.getFontMetrics();
+            textY = mOuterRect.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
+            textX -= gap / 2;
+            drawBolt(canvas, mOuterRect.right - gap * 0.65f, mOuterRect.centerY(), h * 0.94f);
+        }
 
-        if (mLevel <= 20) {
+        if (mCharging || mLevel <= 20) {
             mTextPaint.setColor(Color.WHITE);
             canvas.drawText(pct, textX, textY, mTextPaint);
         } else if (mPowerSave) {
@@ -227,13 +236,14 @@ public class IosBatteryDrawable extends Drawable {
     /** Sleek outlined horizontal battery aligned with iOS signal/Wi-Fi icon height */
     private void drawOutlinedPill(Canvas canvas, Rect b) {
         float strokeW = mBorderPaint.getStrokeWidth();
-        float h = Math.min(b.height() - strokeW, 12.2f * mDensity);
+        float h = Math.min(b.height() - strokeW, 13.3f * mDensity);
         float top = b.exactCenterY() - h * 0.5f;
         float nubW = 1.30f * mDensity;
         float nubGap = 0.90f * mDensity;
-        float bodyW = Math.max(17f * mDensity, b.width() - nubW - nubGap - strokeW - 0.4f * mDensity);
+        float bodyW = b.width() - nubW - nubGap - strokeW - 0.4f * mDensity;
+        if (bodyW <= strokeW || h <= strokeW) return;
         float left = b.left + strokeW * 0.5f + 0.2f * mDensity;
-        float outerR = h * 0.30f;
+        float outerR = h * 0.32f;
 
         mOuterRect.set(left, top, left + bodyW, top + h);
         int fillColor = mCharging ? COLOR_CHARGING_GREEN
@@ -243,17 +253,17 @@ public class IosBatteryDrawable extends Drawable {
         mBorderPaint.setColor(mBorderColor);
         canvas.drawRoundRect(mOuterRect, outerR, outerR, mBorderPaint);
 
-        float inset = strokeW * 0.5f + 0.90f * mDensity;
+        float inset = strokeW * 0.5f + 1.03f * mDensity;
         mInnerRect.set(mOuterRect.left + inset, mOuterRect.top + inset,
                 mOuterRect.right - inset, mOuterRect.bottom - inset);
         float innerR = Math.max(1.3f * mDensity, outerR - inset);
 
-        mTrackPaint.setColor(isColorDark(mFgColor) ? 0x1A000000 : 0x24FFFFFF);
+        mTrackPaint.setColor(isColorDark(mFgColor) ? 0x08000000 : 0x08FFFFFF);
         canvas.drawRoundRect(mInnerRect, innerR, innerR, mTrackPaint);
 
         float fraction = mLevel / 100f;
         if (fraction > 0f) {
-            float fillW = Math.max(mInnerRect.width() * fraction, innerR * 1.45f);
+            float fillW = Math.max(mInnerRect.width() * fraction, mDensity);
             mFillRect.set(mInnerRect.left, mInnerRect.top,
                     Math.min(mInnerRect.left + fillW, mInnerRect.right), mInnerRect.bottom);
             mFillPaint.setColor(fillColor);
@@ -267,21 +277,30 @@ public class IosBatteryDrawable extends Drawable {
         mNubPaint.setColor(mBorderColor);
         canvas.drawRoundRect(mNubRect, nubW * 0.65f, nubW * 0.65f, mNubPaint);
         if (mCharging) {
-            // Keep charging bolt cleanly inside inner charge capsule (never cut borders)
-            float x = mInnerRect.centerX(), y = mInnerRect.centerY();
-            float ih = mInnerRect.height();
-            mBoltPath.reset();
-            mBoltPath.moveTo(x + ih * 0.08f, y - ih * 0.42f);
-            mBoltPath.lineTo(x - ih * 0.24f, y + ih * 0.04f);
-            mBoltPath.lineTo(x - ih * 0.02f, y + ih * 0.04f);
-            mBoltPath.lineTo(x - ih * 0.09f, y + ih * 0.42f);
-            mBoltPath.lineTo(x + ih * 0.24f, y - ih * 0.05f);
-            mBoltPath.lineTo(x + ih * 0.02f, y - ih * 0.05f);
-            mBoltPath.close();
-            mBoltPaint.setStyle(Paint.Style.FILL);
-            mBoltPaint.setColor(Color.WHITE);
+            drawBolt(canvas, mInnerRect.centerX(), mInnerRect.centerY(),
+                    Math.min(h * 1.35f, (b.height() - 1.65f * mDensity) / 0.84f));
+        }
+    }
+
+    private void drawBolt(Canvas canvas, float x, float y, float ih) {
+        mBoltPath.reset();
+        mBoltPath.moveTo(x + ih * 0.08f, y - ih * 0.42f);
+        mBoltPath.lineTo(x - ih * 0.24f, y + ih * 0.04f);
+        mBoltPath.lineTo(x - ih * 0.02f, y + ih * 0.04f);
+        mBoltPath.lineTo(x - ih * 0.09f, y + ih * 0.42f);
+        mBoltPath.lineTo(x + ih * 0.24f, y - ih * 0.05f);
+        mBoltPath.lineTo(x + ih * 0.02f, y - ih * 0.05f);
+        mBoltPath.close();
+        if (!mShowPercent) {
+            mBoltPaint.setStyle(Paint.Style.STROKE);
+            mBoltPaint.setStrokeJoin(Paint.Join.ROUND);
+            mBoltPaint.setStrokeWidth(1.35f * mDensity);
+            mBoltPaint.setColor(0xE0101010);
             canvas.drawPath(mBoltPath, mBoltPaint);
         }
+        mBoltPaint.setStyle(Paint.Style.FILL);
+        mBoltPaint.setColor(Color.WHITE);
+        canvas.drawPath(mBoltPath, mBoltPaint);
     }
 
     @Override

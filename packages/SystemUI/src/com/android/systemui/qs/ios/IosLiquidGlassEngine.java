@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -15,12 +16,15 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.Process;
+import android.os.UserHandle;
 import android.provider.Settings;
 import android.renderscript.Allocation;
 import android.renderscript.Element;
@@ -32,7 +36,10 @@ import android.view.Display;
 import android.view.SurfaceControl;
 import android.view.WindowManager;
 
+import com.android.keyguard.KeyguardUpdateMonitor;
+
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.WeakHashMap;
 
 public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
@@ -71,7 +78,7 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     private volatile float mGlassTintLevel = 0.5f;
     private Runnable mReady;
     private final WeakHashMap<IosLiquidGlassDrawable, Boolean> mCards = new WeakHashMap<>();
-    private boolean mUnlocked;
+    private boolean mUnlocked, mOverApp;
 
     private final Rect mDst = new Rect();
     private final Paint mBackdrop = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -89,6 +96,47 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     private volatile boolean mWallpaperClockLight = false;
     private volatile int mWallpaperGen = 0;
     private boolean mWallpaperReceiverRegistered = false;
+
+    // Notification Center backdrop. The panel wallpaper is the lock wallpaper when one is set,
+    // otherwise the system wallpaper, and stays null for a live wallpaper.
+    private static final int LUM_W = 18;
+    private static final int LUM_H = 39;
+    /** sRGB opacity of the dark veil the pulled sheet puts over the running app. */
+    static final float SHEET_VEIL = 0.18f;
+    /** The glass shader takes up to a quarter off bright pixels. */
+    private static final float SHEET_GAIN = 0.12f;
+    private static final float[] SRGB_TO_LINEAR = new float[256];
+    static {
+        for (int i = 0; i < 256; i++) {
+            float c = i / 255f;
+            SRGB_TO_LINEAR[i] = c <= 0.04045f ? c / 12.92f
+                    : (float) Math.pow((c + 0.055f) / 1.055f, 2.4);
+        }
+    }
+    private volatile Bitmap mWallpaperSharp;
+    private volatile float[] mWallLum;
+    private volatile float[] mAppLum;
+    private volatile boolean mHomeWallpaperLight = false;
+    private volatile boolean mWallpaperStale = false;
+    private volatile boolean mWallpaperIsLock = false;
+    private volatile boolean mLiveWallpaper = false;
+    // Home wallpaper behind heads-up cards, only while the lock screen has its own. Main thread,
+    // except that the blur worker reads the raw copy.
+    private boolean mHomeDiffers;
+    private volatile Bitmap mHomeSmallRaw;
+    private Bitmap mHomeGlassBlur;
+    private Bitmap mHomeSharp;
+    private Bitmap mHomeFull;
+    private float[] mHomeLum;
+    private volatile int mWallpaperUser = UserHandle.USER_NULL;
+    private volatile int mSystemWallpaperId = -1;
+    private volatile int mLockWallpaperId = -1;
+    private final ArrayList<WeakReference<IosLiquidGlassDrawable>> mPanelCards = new ArrayList<>();
+    private long mCaptureStarted;
+    private boolean mCurtainActive;
+    private float mCurtainWallpaper;
+    private boolean mCurtainHeaderLight;
+    private boolean mCurtainStatusLight;
 
     private final Runnable mLiveRefreshTick = new Runnable() {
         @Override
@@ -173,8 +221,9 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         if (rawWall != null && !rawWall.isRecycled()) {
             Bitmap glass = blurBackdropWorker(rawWall, blurDp, SCALE_WALLPAPER_GLASS, false);
             if (glass != null) {
-                boolean isLight = sampleMeanLuminance(glass, 0.25f, 0.85f) > 0.56f;
+                boolean isLight = sampleMeanLuminance(glass, 0.25f, 0.85f) > 0.30f;
                 mMainHandler.post(() -> {
+                    if (mWallpaperSmallRaw != rawWall) return;
                     mWallpaperGlassBlur = glass;
                     mWallpaperGlassShader = new BitmapShader(glass, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                     mWallpaperBackdropLight = isLight;
@@ -185,12 +234,180 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         } else {
             mMainHandler.post(this::refreshCards);
         }
+        Bitmap rawHome = mHomeSmallRaw;
+        if (rawHome != null) {
+            Bitmap glass = blurHome(rawHome);
+            mMainHandler.post(() -> {
+                if (mHomeSmallRaw != rawHome) return;
+                mHomeGlassBlur = glass;
+                refreshCards();
+            });
+        }
     }
 
-    void trackCard(IosLiquidGlassDrawable card) {
+    /** Not on the GPU: its only wallpaper texture belongs to the lock wallpaper. Worker thread. */
+    private Bitmap blurHome(Bitmap raw) {
+        synchronized (mRsLock) {
+            return blurWithSaturationLocked(raw, mConfig.getBlurDp() * mDensity
+                    * SCALE_WALLPAPER_GLASS, mConfig.getSaturation(), 1.0f);
+        }
+    }
+
+    void trackCard(IosLiquidGlassDrawable card, boolean panel) {
         synchronized (mCards) {
             mCards.put(card, Boolean.TRUE);
+            if (!panel) return;
+            for (int i = mPanelCards.size() - 1; i >= 0; i--) {
+                if (mPanelCards.get(i).get() == null) mPanelCards.remove(i);
+            }
+            mPanelCards.add(new WeakReference<>(card));
         }
+    }
+
+    private float mCurtainVeil;
+
+    /**
+     * Called by the Notification Center curtain for every pull step.
+     *
+     * @param wallpaper how much of the static wallpaper covers the app, 0..1
+     */
+    void setCurtainState(boolean active, float wallpaper) {
+        mCurtainActive = active;
+        mCurtainWallpaper = active ? wallpaper : 0f;
+        // A moving card keeps its display list, so its wallpaper sample must be drawn again.
+        synchronized (mCards) {
+            for (int i = 0; i < mPanelCards.size(); i++) {
+                IosLiquidGlassDrawable card = mPanelCards.get(i).get();
+                if (card != null) card.invalidateShownHost();
+            }
+        }
+    }
+
+    void setCurtainInk(boolean headerLight, boolean statusLight) {
+        mCurtainHeaderLight = headerLight;
+        mCurtainStatusLight = statusLight;
+    }
+
+    public boolean isCurtainActive() { return mCurtainActive && mUnlocked; }
+
+    /** A tap on the status bar also starts a capture, so an old one does not count. */
+    public boolean isCaptureActive() {
+        return mLiveCaptureActive
+                && android.os.SystemClock.uptimeMillis() - mCaptureStarted < 5000L;
+    }
+
+    /** Share of the wallpaper in what is visible behind notification surfaces. */
+    float getWallpaperWeight() {
+        if (!mUnlocked) return 1f;
+        if (mCurtainActive) return getPanelWallpaperFull() == null ? 0f : mCurtainWallpaper;
+        // A live home wallpaper below a still lock wallpaper cannot be sampled.
+        return mOverApp || mWallpaperFull == null || mHomeDiffers && mHomeGlassBlur == null
+                ? 0f : 1f;
+    }
+
+    /** True on an unlocked phone whose lock screen has its own wallpaper. */
+    boolean usesHomeSample() {
+        return mUnlocked && mHomeDiffers && mHomeGlassBlur != null;
+    }
+
+    /** The Notification Center shows the home wallpaper, whatever the lock screen uses. */
+    public Bitmap getPanelWallpaperSharp() { return mHomeDiffers ? mHomeSharp : mWallpaperSharp; }
+    public Bitmap getPanelWallpaperFull() { return mHomeDiffers ? mHomeFull : mWallpaperFull; }
+    public boolean isPanelWallpaperShared() { return !mHomeDiffers; }
+
+    Bitmap getHomeGlassBlur() { return mHomeGlassBlur; }
+
+    /**
+     * Linear luminance {min, max, mean} behind a screen rectangle, mixed from the app and the
+     * wallpaper as they are blended right now. Main thread only, allocates nothing.
+     *
+     * @return false when part of the backdrop is only a guess from the status bar flag
+     */
+    boolean sampleBackdrop(float left, float top, float right, float bottom, float[] out) {
+        float weight = getWallpaperWeight();
+        float[] wall = usesHomeSample() ? mHomeLum : mWallLum;
+        float[] app = mAppLum;
+        float guess = mLiveBackdropLight ? 0.80f : 0.03f;
+        int x0 = cell(left, mScreenW, LUM_W), x1 = cell(right - 1f, mScreenW, LUM_W);
+        int y0 = cell(top, mScreenH, LUM_H), y1 = cell(bottom - 1f, mScreenH, LUM_H);
+        float min = 1f, max = 0f, sum = 0f;
+        int count = 0;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                int i = y * LUM_W + x;
+                float w = wall != null ? wall[i] : guess;
+                float a = app != null ? app[i] : guess;
+                if (mCurtainActive) a = behindSheet(a);
+                float v = a + (w - a) * weight;
+                if (v < min) min = v;
+                if (v > max) max = v;
+                sum += v;
+                count++;
+            }
+        }
+        out[0] = min;
+        out[1] = max;
+        out[2] = count > 0 ? sum / count : guess;
+        return (weight > 0.99f || app != null) && (weight < 0.01f || wall != null);
+    }
+
+    /** How a linear app luminance looks through the sheet: glass gain, then its veils. */
+    private float behindSheet(float linear) {
+        if (!isSystemDarkMode()) {
+            float seen = linearToSrgb(linear) * (1f - SHEET_GAIN * linear);
+            return (float) Math.pow(seen + (1f - seen) * mCurtainVeil, 2.2);
+        }
+        float keep = (1f - SHEET_GAIN * linear) * (1f - sheetVeil()) * (1f - mCurtainVeil);
+        return linear * (float) Math.pow(keep, 2.2);
+    }
+
+    /** Only the dark theme dims the app behind the sheet. */
+    float sheetVeil() { return isSystemDarkMode() ? SHEET_VEIL : 0f; }
+
+    /** Extra veil the sheet puts over a bright app, 0..1. */
+    void setCurtainVeil(float veil) { mCurtainVeil = veil; }
+
+    private static int cell(float pos, int size, int cells) {
+        return Math.max(0, Math.min(cells - 1, (int) (pos * cells / Math.max(1, size))));
+    }
+
+    /**
+     * Picks dark ink when it stays more readable than white on the worst part of the backdrop.
+     * The margin keeps the choice from flickering while the panel moves.
+     */
+    static boolean prefersDarkInk(float[] lum, boolean current) {
+        float white = 1.05f / (lum[1] + 0.05f);
+        float dark = (lum[0] + 0.05f) / 0.0616f;
+        return dark > white * (current ? 0.8f : 1.25f);
+    }
+
+    static float linearToSrgb(float v) {
+        v = Math.max(0f, Math.min(1f, v));
+        return v <= 0.0031308f ? v * 12.92f : (float) (1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+    }
+
+    /** Average luminance per grid cell. Worker thread. */
+    private static float[] luminanceGrid(Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) return null;
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        if (w < LUM_W || h < LUM_H) return null;
+        int[] px = new int[w * h];
+        bmp.getPixels(px, 0, w, 0, 0, w, h);
+        float[] sum = new float[LUM_W * LUM_H];
+        int[] count = new int[LUM_W * LUM_H];
+        for (int y = 0; y < h; y++) {
+            int row = (y * LUM_H / h) * LUM_W;
+            for (int x = 0; x < w; x++) {
+                int c = px[y * w + x];
+                int i = row + x * LUM_W / w;
+                sum[i] += 0.2126f * SRGB_TO_LINEAR[(c >> 16) & 0xff]
+                        + 0.7152f * SRGB_TO_LINEAR[(c >> 8) & 0xff]
+                        + 0.0722f * SRGB_TO_LINEAR[c & 0xff];
+                count[i]++;
+            }
+        }
+        for (int i = 0; i < sum.length; i++) sum[i] /= Math.max(1, count[i]);
+        return sum;
     }
 
     public void setUnlocked(boolean unlocked) {
@@ -220,11 +437,49 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     }
 
     public boolean isClockBackdropLight(boolean live) {
+        if (mCurtainActive && mUnlocked) return mCurtainStatusLight;
         return live ? mLiveBackdropLight : mWallpaperClockLight;
     }
 
     public boolean useLightGlassStyle(boolean live) {
-        return !isSystemDarkMode() && isBackdropLight(live);
+        // Control Center keeps white ink on both themes; drawBackdrop() dims a bright app instead.
+        if (live) return false;
+        // The panel header asks with false.
+        if (mCurtainActive && mUnlocked) return mCurtainHeaderLight;
+        return isBackdropLight(useAppBackground());
+    }
+
+    /** sRGB brightness of the app behind Control Center, 0..1. */
+    float appBrightness() {
+        float[] app = mAppLum;
+        if (app == null) return mLiveBackdropLight ? 0.9f : 0.15f;
+        float sum = 0f;
+        for (float v : app) sum += v;
+        return linearToSrgb(sum / app.length);
+    }
+
+    private LinearGradient mVeilGradient;
+    private int mVeilKey = -1;
+
+    /** Dark veil that is strongest at the top, as in the reference, and grows with brightness. */
+    private void drawVeil(Canvas canvas, int width, int height, float amount, float extra) {
+        float bright = Math.max(0f, Math.min(1f, (appBrightness() - 0.25f) / 0.55f));
+        boolean dark = isSystemDarkMode();
+        float strong = dark ? 0.15f + 0.37f * bright : 0.08f + 0.14f * bright;
+        float weak = dark ? 0.15f + 0.19f * bright : 0.06f + 0.03f * bright;
+        int top = Math.round(255f * Math.max(0.05f, Math.min(0.80f, strong + extra)));
+        int bottom = Math.round(255f * Math.max(0.05f, Math.min(0.75f, weak + extra)));
+        int key = ((height * 31 + top) * 257) + bottom;
+        if (mVeilGradient == null || key != mVeilKey) {
+            mVeilKey = key;
+            mVeilGradient = new LinearGradient(0f, 0f, 0f, height, Color.argb(top, 16, 17, 24),
+                    Color.argb(bottom, 16, 17, 24), Shader.TileMode.CLAMP);
+        }
+        mWash.setShader(mVeilGradient);
+        mWash.setAlpha(Math.round(255f * amount));
+        canvas.drawRect(0, 0, width, height, mWash);
+        mWash.setShader(null);
+        mWash.setAlpha(255);
     }
 
     private void refreshCards() {
@@ -235,7 +490,7 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         }
     }
 
-    boolean useAppBackground() { return mUnlocked; }
+    public boolean useAppBackground() { return getWallpaperWeight() < 0.5f; }
 
     public boolean isNativeLiveBlurEnabled() {
         return com.android.systemui.statusbar.NotificationShadeDepthController
@@ -263,28 +518,16 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         }
         if (nativeLiveBlur) {
             float frostBias = (mConfig.getTint() - LumaGlassConfig.DEF_TINT) * 0.38f;
-            boolean lightStyle = useLightGlassStyle(true);
-            if (lightStyle) {
-                float a = Math.max(0.10f, Math.min(0.42f, 0.20f + frostBias + extraDim * 0.14f));
-                mWash.setColor(Color.argb(Math.round(255f * a * amount), 224, 230, 240));
-            } else {
-                float a = Math.max(0.08f, Math.min(0.46f, 0.18f + frostBias + extraDim * 0.22f));
-                mWash.setColor(Color.argb(Math.round(255f * a * amount), 10, 12, 18));
-            }
-            canvas.drawRect(0, 0, width, height, mWash);
+            drawVeil(canvas, width, height, amount, frostBias + extraDim * 0.18f);
             return;
         }
         float frostBias = (mConfig.getTint() - LumaGlassConfig.DEF_TINT) * 0.45f;
-        boolean lightStyle = useLightGlassStyle(true);
-        if (lightStyle && sampled) {
-            float baseAlpha = Math.max(0.14f, Math.min(0.52f, 0.24f + frostBias + extraDim * 0.18f));
-            mWash.setColor(Color.argb(Math.round(255f * baseAlpha * amount), 220, 226, 236));
-        } else {
-            float baseAlpha = sampled
-                    ? Math.max(0.08f, Math.min(0.48f, 0.14f + frostBias + extraDim * 0.26f))
-                    : Math.min(0.80f, 0.58f + extraDim * 0.18f);
-            mWash.setColor(Color.argb(Math.round(255f * baseAlpha * amount), 8, 10, 15));
+        if (sampled) {
+            drawVeil(canvas, width, height, amount, frostBias + extraDim * 0.26f);
+            return;
         }
+        float solid = Math.min(0.80f, 0.58f + extraDim * 0.18f);
+        mWash.setColor(Color.argb(Math.round(255f * solid * amount), 8, 10, 15));
         canvas.drawRect(0, 0, width, height, mWash);
     }
 
@@ -298,11 +541,13 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     public void endCapture() {
         ++mSession;
         mLiveCaptureActive = false;
+        mOverApp = false;
         mLiveTickScheduled = false;
         mMainHandler.removeCallbacks(mLiveRefreshTick);
         mReady = null;
         mLiveBackdropBlur = mLiveGlassBlur = null;
         mLiveGlassShader = null;
+        mAppLum = null;
         mLiveGen++;
         refreshCards();
     }
@@ -312,8 +557,12 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     public static void setWallpaperOffsets(int x, int y) { sWallpaperX = x; sWallpaperY = y; }
 
     private boolean wallpaperReady() {
+        if (mWallpaperStale || mWallpaperUser != KeyguardUpdateMonitor.getCurrentUser()) {
+            return false;
+        }
+        if (mLiveWallpaper) return true;
         return mWallpaperFull != null && mWallpaperGlassBlur != null
-                && mCropX == sWallpaperX && mCropY == sWallpaperY
+                && (mWallpaperIsLock || mCropX == sWallpaperX && mCropY == sWallpaperY)
                 && mCropWidth == mScreenW && mCropHeight == mScreenH;
     }
 
@@ -335,13 +584,13 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         if (mWallpaperReceiverRegistered) return;
         try {
             IntentFilter f = new IntentFilter(Intent.ACTION_WALLPAPER_CHANGED);
-            mAppCtx.registerReceiver(new BroadcastReceiver() {
+            mAppCtx.registerReceiverAsUser(new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
                     invalidateWallpaper();
                     ensureWallpaperAsync(null);
                 }
-            }, f);
+            }, UserHandle.ALL, f, null, null);
             mWallpaperReceiverRegistered = true;
         } catch (Throwable ignored) {}
     }
@@ -449,15 +698,29 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
 
     public void beginCapture() {
         setUnlocked(true);
+        endCapture();
+        mCaptureStarted = android.os.SystemClock.uptimeMillis();
+        android.app.ActivityManager.RunningTaskInfo top =
+                com.android.systemui.shared.system.ActivityManagerWrapper.getInstance().getRunningTask();
+        mOverApp = top == null || top.configuration.windowConfiguration.getActivityType()
+                != android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
+                || WallpaperManager.getInstance(mAppCtx).getWallpaperInfo() != null;
+        mLiveBackdropLight = mOverApp
+                ? com.android.systemui.Dependency.get(com.android.systemui.statusbar.phone.LightBarController.class)
+                        .hasLightStatusBar()
+                : mHomeWallpaperLight;
         refreshTintSetting();
         if (isNativeLiveBlurEnabled()) {
             mLiveCaptureActive = true;
             mLiveBackdropBlur = null;
             mLiveGlassBlur = null;
             mLiveGlassShader = null;
+            final int session = mSession;
+            mWorkerHandler.post(() -> {
+                if (session == mSession) measureApp(session);
+            });
             return;
         }
-        endCapture();
         mLiveCaptureActive = true;
         final int id = mSession;
         if (android.app.ActivityManager.isLowRamDeviceStatic()
@@ -466,6 +729,41 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
             if (id == mSession) capture(id, false);
         });
         scheduleLiveRefresh();
+    }
+
+    /**
+     * Reads how bright the app is before the panel covers it. Only a tiny brightness grid is
+     * kept; protected content is left unknown.
+     */
+    private void measureApp(int id) {
+        Bitmap hw = null;
+        Bitmap copy = null;
+        try {
+            int rot = mWm != null && mWm.getDefaultDisplay() != null
+                    ? mWm.getDefaultDisplay().getRotation() : 0;
+            // Same rotation mapping as SurfaceControl.screenshot().
+            if (rot == android.view.Surface.ROTATION_90) rot = android.view.Surface.ROTATION_270;
+            else if (rot == android.view.Surface.ROTATION_270) rot = android.view.Surface.ROTATION_90;
+            SurfaceControl.ScreenshotGraphicBuffer shot = SurfaceControl.screenshotToBuffer(
+                    SurfaceControl.getInternalDisplayToken(), new Rect(),
+                    LUM_W * 4, LUM_H * 4, false, rot);
+            if (shot == null || shot.containsSecureLayers()) return;
+            hw = Bitmap.wrapHardwareBuffer(shot.getGraphicBuffer(), shot.getColorSpace());
+            if (hw == null) return;
+            copy = hw.copy(Bitmap.Config.ARGB_8888, false);
+            final float[] lum = luminanceGrid(copy);
+            if (lum == null) return;
+            mMainHandler.post(() -> {
+                if (id != mSession) return;
+                mAppLum = lum;
+                if (mReady != null) mReady.run();
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "App brightness unavailable: " + t.getMessage());
+        } finally {
+            if (copy != null) copy.recycle();
+            if (hw != null) hw.recycle();
+        }
     }
 
     private void capture(int id, boolean isRefresh) {
@@ -503,6 +801,7 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
             }
             final Bitmap panelBg = softBackdrop != null ? softBackdrop : blurred;
             boolean isLight = sampleMeanLuminance(blurred, 0.12f, 0.85f) > 0.56f;
+            final float[] lum = luminanceGrid(soft);
             Bitmap oldRaw = mLiveRaw;
             mLiveRaw = soft;
             if (oldRaw != null && oldRaw != soft && !oldRaw.isRecycled()) {
@@ -513,6 +812,7 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
                 mLiveBackdropBlur = panelBg;
                 mLiveGlassBlur = blurred;
                 mLiveBackdropLight = isLight;
+                mAppLum = lum;
                 mLiveGlassShader = new BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 ++mLiveGen;
                 refreshCards();
@@ -524,82 +824,216 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         }
     }
 
-    public void invalidateWallpaper() {
-        mWallpaperFull = null;
-        mWallpaperSmallRaw = null;
-        mWallpaperGlassBlur = null;
-        mWallpaperClockBlur = null;
-        mWallpaperGlassShader = null;
-        mWallpaperClockShader = null;
-        mWallpaperGen++;
-    }
+    /** Marks the wallpaper for reloading. The old one stays visible until the new one is ready. */
+    public void invalidateWallpaper() { mWallpaperStale = true; }
 
     public void ensureWallpaperAsync(Runnable onReady) {
         updateDisplayMetrics();
-        if (wallpaperReady()) {
-            if (onReady != null) mMainHandler.post(onReady);
-            return;
-        }
         mWorkerHandler.post(() -> {
             ensureWallpaperSync();
             if (onReady != null) mMainHandler.post(onReady);
         });
     }
 
-    public void ensureWallpaperSync() {
+    private Bitmap loadLockWallpaper(WallpaperManager wm, int user) {
+        ParcelFileDescriptor fd = null;
+        try {
+            fd = wm.getWallpaperFile(WallpaperManager.FLAG_LOCK, user);
+            return fd == null ? null : BitmapFactory.decodeFileDescriptor(fd.getFileDescriptor());
+        } catch (Throwable t) {
+            Log.w(TAG, "Lock wallpaper unavailable: " + t.getMessage());
+            return null;
+        } finally {
+            if (fd != null) try { fd.close(); } catch (java.io.IOException ignored) {}
+        }
+    }
+
+    /** Visible part of the home wallpaper, following the launcher offsets. */
+    private static Rect homeCrop(Bitmap source, int width, int height, int ox, int oy) {
+        int bw = source.getWidth(), bh = source.getHeight();
+        float scale = Math.min(1f, Math.min((float) bw / width, (float) bh / height));
+        int vw = Math.max(1, Math.round(width * scale));
+        int vh = Math.max(1, Math.round(height * scale));
+        int left = Math.max(0, Math.min(bw - vw, -ox));
+        int top = Math.max(0, Math.min(bh - vh, -oy));
+        return new Rect(left, top, left + vw, top + vh);
+    }
+
+    /** Same crop as LockscreenWallpaper.WallpaperDrawable: left aligned, centred vertically. */
+    private static Rect lockCrop(Bitmap source, int width, int height) {
+        int bw = source.getWidth(), bh = source.getHeight();
+        float scale = Math.max(1f, bw * height > width * bh
+                ? (float) height / bh : (float) width / bw);
+        int vw = Math.max(1, Math.min(bw, Math.round(width / scale)));
+        int vh = Math.max(1, Math.min(bh, Math.round(height / scale)));
+        int top = (bh - vh) / 2;
+        return new Rect(0, top, vw, top + vh);
+    }
+
+    private static Bitmap crop(Bitmap source, Rect src, int width, int height) {
+        Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Bitmap readable = source.getConfig() == Bitmap.Config.HARDWARE
+                ? source.copy(Bitmap.Config.ARGB_8888, false) : source;
+        new Canvas(out).drawBitmap(readable, src, new Rect(0, 0, width, height),
+                new Paint(Paint.FILTER_BITMAP_FLAG));
+        if (readable != source) readable.recycle();
+        return out;
+    }
+
+    /** A live wallpaper has no bitmap, so only its published main colour can guide contrast. */
+    private void publishLiveWallpaper(WallpaperManager wm, int user, int systemId, int lockId) {
+        float lum = 0.05f;
+        try {
+            android.app.WallpaperColors colors =
+                    wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM, user);
+            if (colors != null) lum = colors.getPrimaryColor().luminance();
+        } catch (Throwable ignored) {}
+        final float mean = lum;
+        final float[] grid = new float[LUM_W * LUM_H];
+        java.util.Arrays.fill(grid, mean);
+        mWallpaperUser = user;
+        mSystemWallpaperId = systemId;
+        mLockWallpaperId = lockId;
+        mLiveWallpaper = true;
+        mWallpaperIsLock = false;
+        mWallpaperStale = false;
+        mMainHandler.post(() -> {
+            mWallpaperFull = mWallpaperSharp = mWallpaperSmallRaw = null;
+            mWallpaperGlassBlur = mWallpaperClockBlur = null;
+            mWallpaperGlassShader = mWallpaperClockShader = null;
+            mWallLum = grid;
+            mHomeDiffers = false;
+            mHomeSmallRaw = mHomeGlassBlur = mHomeSharp = mHomeFull = null;
+            mHomeLum = null;
+            mWallpaperBackdropLight = mHomeWallpaperLight = mean > 0.30f;
+            mWallpaperClockLight = mean > 0.24f;
+            mWallpaperGen++;
+            refreshCards();
+        });
+    }
+
+    private void ensureWallpaperSync() {
         updateDisplayMetrics();
-        if (wallpaperReady()) return;
         try {
             WallpaperManager wm = WallpaperManager.getInstance(mAppCtx);
+            int user = KeyguardUpdateMonitor.getCurrentUser();
+            int systemId = wm.getWallpaperIdForUser(WallpaperManager.FLAG_SYSTEM, user);
+            int lockId = wm.getWallpaperIdForUser(WallpaperManager.FLAG_LOCK, user);
+            if (wallpaperReady() && systemId == mSystemWallpaperId && lockId == mLockWallpaperId) {
+                return;
+            }
+            // A change that lands while this loads marks the wallpaper stale again.
+            mWallpaperStale = false;
             int width = mScreenW, height = mScreenH;
             int ox = sWallpaperX, oy = sWallpaperY;
-            Bitmap source = wm.getBitmap(false);
-            if (source == null || source.isRecycled()) return;
-            int bw = source.getWidth(), bh = source.getHeight();
-            float scale = Math.min(1f, Math.min((float) bw / width, (float) bh / height));
-            int vw = Math.max(1, Math.round(width * scale));
-            int vh = Math.max(1, Math.round(height * scale));
-            int left = Math.max(0, Math.min(bw - vw, -ox));
-            int top = Math.max(0, Math.min(bh - vh, -oy));
+            boolean liveHome = wm.getWallpaperInfo(user) != null;
+            Bitmap lock = loadLockWallpaper(wm, user);
+            if (lock == null && liveHome) {
+                publishLiveWallpaper(wm, user, systemId, lockId);
+                return;
+            }
+            // For a live wallpaper this would return an unrelated still image.
+            Bitmap home = liveHome ? null : wm.getBitmapAsUser(user, false);
+            if (home != null && home.isRecycled()) home = null;
+            boolean isLock = lock != null;
+            Bitmap source = isLock ? lock : home;
+            if (source == null) {
+                mWallpaperStale = true;
+                return;
+            }
+            Rect src = isLock ? lockCrop(source, width, height)
+                    : homeCrop(source, width, height, ox, oy);
+            Bitmap screen = crop(source, src, width, height);
             int fw = Math.min(width, 640);
             int fh = Math.max(1, Math.round((float) fw * height / width));
-            Bitmap full = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888);
-            new Canvas(full).drawBitmap(source, new Rect(left, top, left + vw, top + vh),
-                    new Rect(0, 0, fw, fh), new Paint(Paint.FILTER_BITMAP_FLAG));
+            Bitmap full = crop(source, src, fw, fh);
 
-            int sw = Math.max(96, Math.round(mScreenW * SCALE_WALLPAPER_GLASS));
-            int sh = Math.max(96, Math.round(mScreenH * SCALE_WALLPAPER_GLASS));
+            int sw = Math.max(96, Math.round(width * SCALE_WALLPAPER_GLASS));
+            int sh = Math.max(96, Math.round(height * SCALE_WALLPAPER_GLASS));
             Bitmap small = Bitmap.createScaledBitmap(full, sw, sh, true);
+            Boolean homeLight = null;
+            final Bitmap homeSmall = isLock && home != null
+                    ? crop(home, homeCrop(home, width, height, ox, oy), sw, sh) : null;
+            Bitmap homeScreen = homeSmall == null ? null
+                    : crop(home, homeCrop(home, width, height, ox, oy), width, height);
+            final Bitmap homeFull = homeScreen == null ? null
+                    : Bitmap.createScaledBitmap(homeScreen, fw, fh, true);
+            Bitmap homeUploaded = null;
+            try {
+                if (homeScreen != null) {
+                    homeUploaded = homeScreen.copy(Bitmap.Config.HARDWARE, false);
+                }
+            } catch (Throwable ignored) {}
+            final Bitmap homeSharp = homeUploaded != null ? homeUploaded : homeScreen;
+            final Bitmap homeGlass = homeSmall == null ? null : blurHome(homeSmall);
+            final float[] homeLum = luminanceGrid(homeSmall);
+            if (homeSmall != null) {
+                homeLight = sampleMeanLuminance(homeSmall, 0.25f, 0.85f) > 0.30f;
+            }
+            if (isLock) lock.recycle();
 
+            // Upload here so the first frame of the panel does not have to.
+            Bitmap uploaded = null;
+            try {
+                uploaded = screen.copy(Bitmap.Config.HARDWARE, false);
+            } catch (Throwable ignored) {}
+            final Bitmap sharp = uploaded != null ? uploaded : screen;
+            if (uploaded != null) screen.recycle();
+
+            float[] lum = luminanceGrid(small);
             Bitmap glass = blurBackdropWorker(small, mConfig.getBlurDp(), SCALE_WALLPAPER_GLASS, false);
             Bitmap clockGlass;
             synchronized (mRsLock) {
                 clockGlass = blurWithSaturationLocked(small, 13.5f, 1.22f, 1.05f);
             }
+            boolean glassLight = glass != null && sampleMeanLuminance(glass, 0.25f, 0.85f) > 0.30f;
+            boolean clockLight = clockGlass != null
+                    && sampleMeanLuminance(clockGlass, 0.12f, 0.27f) > 0.24f;
+            boolean homeIsLight = homeLight != null ? homeLight : glassLight;
 
             mCropX = ox;
             mCropY = oy;
             mCropWidth = width;
             mCropHeight = height;
-            mWallpaperFull = full;
-            mWallpaperSmallRaw = small;
-            if (glass != null) {
-                mWallpaperGlassBlur = glass;
-                mWallpaperGlassShader = new BitmapShader(glass, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                mWallpaperBackdropLight = sampleMeanLuminance(glass, 0.25f, 0.85f) > 0.56f;
-            }
-            if (clockGlass != null) {
-                mWallpaperClockBlur = clockGlass;
-                mWallpaperClockShader = new BitmapShader(clockGlass, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                mWallpaperClockLight = sampleMeanLuminance(clockGlass, 0.08f, 0.52f) > 0.54f;
-            }
-            mWallpaperGen++;
-            mMainHandler.post(this::refreshCards);
+            mWallpaperUser = user;
+            mSystemWallpaperId = systemId;
+            mLockWallpaperId = lockId;
+            mWallpaperIsLock = isLock;
+            mLiveWallpaper = false;
+            // Swap everything in one main-thread step so a frame never mixes two wallpapers.
+            mMainHandler.post(() -> {
+                mWallpaperFull = full;
+                mWallpaperSharp = sharp;
+                mWallpaperSmallRaw = small;
+                mWallLum = lum;
+                mHomeWallpaperLight = homeIsLight;
+                mHomeDiffers = isLock;
+                mHomeSmallRaw = homeSmall;
+                mHomeSharp = homeSharp;
+                mHomeFull = homeFull;
+                mHomeGlassBlur = homeGlass;
+                mHomeLum = homeLum;
+                if (glass != null) {
+                    mWallpaperGlassBlur = glass;
+                    mWallpaperGlassShader = new BitmapShader(glass, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                    mWallpaperBackdropLight = glassLight;
+                }
+                if (clockGlass != null) {
+                    mWallpaperClockBlur = clockGlass;
+                    mWallpaperClockShader = new BitmapShader(clockGlass, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                    mWallpaperClockLight = clockLight;
+                }
+                mWallpaperGen++;
+                refreshCards();
+            });
         } catch (Throwable t) {
+            mWallpaperStale = true;
             Log.w(TAG, "Wallpaper capture failed: " + t.getMessage());
         }
     }
 
+    /** Screen-sized wallpaper for the Notification Center, normally a hardware bitmap. */
+    public Bitmap getWallpaperSharp() { return mWallpaperSharp; }
     public Bitmap getLiveBackdropBlur() { return mLiveBackdropBlur; }
     public Bitmap getLiveGlassBlur() { return mLiveGlassBlur; }
     public BitmapShader getLiveGlassShader() { return mLiveGlassShader; }

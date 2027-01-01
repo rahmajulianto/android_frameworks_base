@@ -5,7 +5,7 @@
     android:viewportWidth="76.00"
     android:viewportHeight="76.00">
     <group android:translateX="0.50" android:translateY="0.00">
-<path android:fillColor="#00000000" android:pathData="M37,12 a26,26 0,1 1,-0.01,0" android:strokeColor="#90ffffff" android:strokeWidth="7.0" />
+<path android:fillColor="#00000000" android:pathData="M37,12 a26,26 0,1 1,-0.01,0" android:strokeColor="#68ffffff" android:strokeWidth="7.0" />
     <path android:fillColor="#ffffffff" android:pathData="M37,26 a12,12 0,1 1,-0.01,0" />
     </group>
 </vector>

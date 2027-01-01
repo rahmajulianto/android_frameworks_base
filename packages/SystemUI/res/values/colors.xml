@@ -96,6 +96,7 @@
     <color name="notification_guts_header_text_color">@color/GM2_grey_900</color>
     <color name="notification_silence_color">#FF32c1de</color>
     <color name="notification_alert_color">#FFF87B2B</color>
+    <color name="notification_guts_button_fill">#14000000</color>
     <color name="notification_guts_info_button_color">@color/GM2_blue_700</color>
     <color name="notification_guts_priority_button_content_color">@color/GM2_grey_700</color>
     <color name="notification_guts_priority_button_content_color_selected">@color/GM2_blue_700</color>
@@ -163,10 +164,9 @@
 
     <color name="zen_introduction">#ffffffff</color>
 
-    <color name="smart_reply_button_text">@color/GM2_grey_700</color>
-    <color name="smart_reply_button_text_dark_bg">@*android:color/notification_primary_text_color_dark</color>
-    <color name="smart_reply_button_background">#ffffffff</color>
-    <color name="smart_reply_button_stroke">#ffdadce0</color>
+    <color name="smart_reply_button_text">#E6000000</color>
+    <color name="smart_reply_button_background">#66FFFFFF</color>
+    <color name="smart_reply_button_stroke">#24000000</color>
 
     <!-- Biometric dialog colors -->
     <color name="biometric_dialog_dim_color">#80000000</color>              <!-- 50% black -->

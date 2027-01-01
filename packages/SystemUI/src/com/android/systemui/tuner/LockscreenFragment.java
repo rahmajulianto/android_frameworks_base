@@ -50,6 +50,7 @@ import androidx.recyclerview.widget.RecyclerView.ViewHolder;
 import com.android.systemui.Dependency;
 import com.android.systemui.R;
 import com.android.systemui.plugins.IntentButtonProvider.IntentButton;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.statusbar.ScalingDrawableWrapper;
 import com.android.systemui.statusbar.phone.ExpandableIndicator;
 import com.android.systemui.statusbar.policy.ExtensionController.TunerFactory;
@@ -114,6 +115,7 @@ public class LockscreenFragment extends PreferenceFragment {
         AlertDialog dialog = new Builder(getContext())
                 .setView(v)
                 .show();
+        IosDialogGlass.apply(dialog.getWindow());
         Adapter adapter = new Adapter(getContext(), item -> {
             mTunerService.setValue(buttonSetting, item.getSettingValue());
             dialog.dismiss();

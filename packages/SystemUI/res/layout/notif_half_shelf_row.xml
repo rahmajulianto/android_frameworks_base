@@ -70,6 +70,9 @@
     </RelativeLayout>
 
     <Switch
+        android:thumb="@drawable/ios_switch_thumb"
+        android:track="@drawable/ios_switch_track"
+        android:switchMinWidth="0dp"
         android:id="@+id/toggle"
         android:layout_height="48dp"
         android:layout_width="wrap_content"

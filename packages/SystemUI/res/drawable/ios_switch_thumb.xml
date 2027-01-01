@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wide capsule thumb of iOS 26.
+     Shape from Liquid-Glass-Android, MIT, (c) 2025-2026 pandadog -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <inset android:inset="2dp">
+            <shape android:shape="rectangle">
+                <size android:width="30dp" android:height="26dp" />
+                <solid android:color="#B3FFFFFF" />
+                <corners android:radius="13dp" />
+            </shape>
+        </inset>
+    </item>
+    <item>
+        <inset android:inset="2dp">
+            <shape android:shape="rectangle">
+                <size android:width="30dp" android:height="26dp" />
+                <solid android:color="#FFFFFFFF" />
+                <corners android:radius="13dp" />
+            </shape>
+        </inset>
+    </item>
+</selector>

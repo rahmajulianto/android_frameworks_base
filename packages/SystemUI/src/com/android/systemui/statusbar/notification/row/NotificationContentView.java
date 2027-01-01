@@ -737,7 +737,8 @@ public class NotificationContentView extends FrameLayout {
     }
 
     public int getMinHeight(boolean likeGroupExpanded) {
-        if (likeGroupExpanded || !mIsChildInGroup || isGroupExpanded()) {
+        if (likeGroupExpanded || !mIsChildInGroup || isGroupExpanded()
+                || mContainingNotification.isTopOfStack()) {
             return mContractedChild != null
                     ? getViewHeight(VISIBLE_TYPE_CONTRACTED) : mMinContractedHeight;
         } else {
@@ -858,15 +859,6 @@ public class NotificationContentView extends FrameLayout {
         int customBackgroundColor = getBackgroundColor(mVisibleType);
         mContainingNotification.resetBackgroundAlpha();
         mContainingNotification.setContentBackground(customBackgroundColor, animate, this);
-    }
-
-    public void setBackgroundTintColor(int color) {
-        if (mExpandedSmartReplyView != null) {
-            mExpandedSmartReplyView.setBackgroundTintColor(color);
-        }
-        if (mHeadsUpSmartReplyView != null) {
-            mHeadsUpSmartReplyView.setBackgroundTintColor(color);
-        }
     }
 
     public int getVisibleType() {
@@ -1010,7 +1002,8 @@ public class NotificationContentView extends FrameLayout {
             }
             int expandedVisualType = getVisualTypeForHeight(height);
             int collapsedVisualType = mIsChildInGroup && !isGroupExpanded()
-                    ? VISIBLE_TYPE_SINGLELINE
+                    ? mContainingNotification.isTopOfStack()
+                            ? VISIBLE_TYPE_CONTRACTED : VISIBLE_TYPE_SINGLELINE
                     : getVisualTypeForHeight(mContainingNotification.getCollapsedHeight());
             return mTransformationStartVisibleType == collapsedVisualType
                     ? expandedVisualType
@@ -1031,6 +1024,7 @@ public class NotificationContentView extends FrameLayout {
             return VISIBLE_TYPE_EXPANDED;
         }
         if (!mUserExpanding && mIsChildInGroup && !isGroupExpanded()) {
+            if (mContainingNotification.isTopOfStack()) return VISIBLE_TYPE_CONTRACTED;
             return VISIBLE_TYPE_SINGLELINE;
         }
 
@@ -1356,8 +1350,6 @@ public class NotificationContentView extends FrameLayout {
             smartReplyView.resetSmartSuggestions(smartReplyContainer);
             smartReplyView.addPreInflatedButtons(
                     inflatedSmartReplyView.getSmartSuggestionButtons());
-            // Ensure the colors of the smart suggestion buttons are up-to-date.
-            smartReplyView.setBackgroundTintColor(entry.getRow().getCurrentBackgroundTint());
             smartReplyContainer.setVisibility(View.VISIBLE);
         }
         return smartReplyView;

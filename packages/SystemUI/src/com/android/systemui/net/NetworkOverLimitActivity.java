@@ -34,6 +34,7 @@ import android.util.Log;
 import android.view.WindowManager;
 
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 /**
  * Notify user that a {@link NetworkTemplate} is over its
@@ -68,6 +69,7 @@ public class NetworkOverLimitActivity extends Activity {
             }
         });
 
+        IosDialogGlass.apply(dialog);
         dialog.show();
     }
 

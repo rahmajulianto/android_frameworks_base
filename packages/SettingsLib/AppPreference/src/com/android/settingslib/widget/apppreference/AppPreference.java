@@ -52,11 +52,13 @@ public class AppPreference extends Preference {
         super.onBindViewHolder(view);
 
         final ProgressBar progress = (ProgressBar) view.findViewById(android.R.id.progress);
-        if (mProgressVisible) {
-            progress.setProgress(mProgress);
-            progress.setVisibility(View.VISIBLE);
-        } else {
-            progress.setVisibility(View.GONE);
+        if (progress != null) {
+            if (mProgressVisible) {
+                progress.setProgress(mProgress);
+                progress.setVisibility(View.VISIBLE);
+            } else {
+                progress.setVisibility(View.GONE);
+            }
         }
     }
 }

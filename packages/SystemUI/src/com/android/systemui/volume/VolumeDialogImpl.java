@@ -108,6 +108,8 @@ import com.android.systemui.plugins.VolumeDialog;
 import com.android.systemui.plugins.VolumeDialogController;
 import com.android.systemui.plugins.VolumeDialogController.State;
 import com.android.systemui.plugins.VolumeDialogController.StreamState;
+import com.android.systemui.qs.ios.IosWindowGlass;
+import com.android.systemui.qs.ios.LumaDynamicIslandController;
 import com.android.systemui.statusbar.phone.ExpandableIndicator;
 import com.android.systemui.statusbar.policy.AccessibilityManagerWrapper;
 import com.android.systemui.statusbar.policy.ConfigurationController;
@@ -177,6 +179,7 @@ public class VolumeDialogImpl implements VolumeDialog,
     private final ColorFilter mAppIconMuteColorFilter;
 
     private boolean mShowing;
+    private final Runnable mIslandVolumeGone = this::onIslandVolumeGone;
     private boolean mShowA11yStream;
 
     private int mActiveStream;
@@ -311,12 +314,25 @@ public class VolumeDialogImpl implements VolumeDialog,
         mLocalMediaManager.unregisterCallback(this);
     }
 
+    private void collectGlass(IosWindowGlass glass) {
+        float corner = 28f * mContext.getResources().getDisplayMetrics().density;
+        glass.add(mRinger, corner);
+        for (int i = 0; i < mDialogRowsView.getChildCount(); i++) {
+            glass.add(mDialogRowsView.getChildAt(i), corner);
+        }
+        glass.add(mMediaOutputScrollView, corner);
+        glass.add(mExpandRowsView, corner);
+        glass.add(mMediaButtonView, corner);
+        glass.add(mODICaptionsView, corner);
+    }
+
     private void initDialog() {
         if(mDialog!=null) mDialog.dismiss();
         mDialog = new CustomDialog(mContext);
         mConfigurableTexts = new ConfigurableTexts(mContext);
         mHovering = false;
         mShowing = false;
+        tellIsland(false);
         mExpanded = false;
         mWindow = mDialog.getWindow();
         mWindow.requestFeature(Window.FEATURE_NO_TITLE);
@@ -342,10 +358,15 @@ public class VolumeDialogImpl implements VolumeDialog,
         } else {
             lp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
         }
+        if (!isLandscape()) {
+            lp.gravity = (mLeftVolumeRocker ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
+            lp.y = Math.round(mContext.getResources().getDisplayMetrics().heightPixels * 0.174f);
+        }
         mWindow.setAttributes(lp);
 
         mDialog.setContentView(R.layout.volume_dialog);
         mDialogView = mDialog.findViewById(R.id.volume_dialog);
+        new IosWindowGlass(mDialogView, this::collectGlass);
         mDialogView.setLayoutDirection(
                 mLeftVolumeRocker ? View.LAYOUT_DIRECTION_LTR : View.LAYOUT_DIRECTION_RTL);
         mDialogView.setAlpha(0);
@@ -393,7 +414,7 @@ public class VolumeDialogImpl implements VolumeDialog,
             } else {
                 mRinger.setForegroundGravity(Gravity.LEFT);
             }
-            Util.setVisOrGone(mRinger, !mHasAlertSlider);
+            Util.setVisOrGone(mRinger, !mHasAlertSlider && isLandscape());
         }
 
         mODICaptionsView = mDialog.findViewById(R.id.odi_captions);
@@ -681,10 +702,19 @@ public class VolumeDialogImpl implements VolumeDialog,
         row.defaultStream = defaultStream;
         row.view = mDialog.getLayoutInflater().inflate(R.layout.volume_dialog_row,
                 mDialogRowsView, false);
+        if (!isLandscape()) {
+            // Keep the 48dp touch target and inset only the visible track.
+            int inset = Math.round(8f * mContext.getResources().getDisplayMetrics().density);
+            row.view.setBackground(new android.graphics.drawable.InsetDrawable(
+                    row.view.getBackground(), inset, 0, inset, 0));
+            row.view.setPadding(0, 0, 0, 0);
+            row.view.setClipToOutline(true);
+        }
         row.view.setId(row.stream);
         row.view.setTag(row);
         row.header = row.view.findViewById(R.id.volume_row_header);
         row.header.setId(20 * row.stream);
+        if (!isLandscape()) row.header.setVisibility(View.GONE);
         if (stream == STREAM_ACCESSIBILITY) {
             row.header.setFilters(new InputFilter[] {new InputFilter.LengthFilter(13)});
         }
@@ -815,6 +845,9 @@ public class VolumeDialogImpl implements VolumeDialog,
                     cleanExpandedRows();
                     provideTouchHapticH(VibrationEffect.get(VibrationEffect.EFFECT_TICK));
                     mExpanded = false;
+                }
+                if (mRinger != null && !isLandscape()) {
+                    Util.setVisOrGone(mRinger, mExpanded && !mHasAlertSlider);
                 }
                 mExpandRows.setExpanded(mExpanded);
             });
@@ -1279,8 +1312,37 @@ public class VolumeDialogImpl implements VolumeDialog,
         mHandler.obtainMessage(H.DISMISS, reason, 0).sendToTarget();
     }
 
+    /**
+     * Lets the Dynamic Island show a volume change instead of this dialog. Every refusal, such as
+     * the lock screen, a full-screen app or a stream the island does not know, opens the dialog.
+     */
+    private boolean showInIslandH(int reason) {
+        LumaDynamicIslandController island = LumaDynamicIslandController.current();
+        if (island == null || reason != Events.SHOW_REASON_VOLUME_CHANGED || mShowing
+                || mSafetyWarning != null || mState == null
+                || !island.showVolume(mState.activeStream, mIslandVolumeGone)) {
+            return false;
+        }
+        mHandler.removeMessages(H.SHOW);
+        // AudioService ignores the first key press for some streams until a UI is visible.
+        mController.notifyVisible(true);
+        mController.userActivity();
+        return true;
+    }
+
+    /** The volume left the island. The dialog reports its own visibility. */
+    private void onIslandVolumeGone() {
+        if (!mShowing) mController.notifyVisible(false);
+    }
+
+    private static void tellIsland(boolean showing) {
+        LumaDynamicIslandController island = LumaDynamicIslandController.current();
+        if (island != null) island.setVolumeDialogShowing(showing);
+    }
+
     private void showH(int reason) {
         if (D.BUG) Log.d(TAG, "showH r=" + Events.SHOW_REASONS[reason]);
+        if (showInIslandH(reason)) return;
         mHandler.removeMessages(H.SHOW);
         mHandler.removeMessages(H.DISMISS);
         rescheduleTimeoutH();
@@ -1294,6 +1356,7 @@ public class VolumeDialogImpl implements VolumeDialog,
         }
         initSettingsH();
         mShowing = true;
+        tellIsland(true);
         mDialog.show();
         Events.writeEvent(mContext, Events.EVENT_SHOW_DIALOG, reason, mKeyguard.isKeyguardLocked());
         mController.notifyVisible(true);
@@ -1333,6 +1396,8 @@ public class VolumeDialogImpl implements VolumeDialog,
     protected void dismissH(int reason) {
         // Avoid multiple animation calls on touch spams.
         if (!mShowing) {
+            // The warning can be open without the dialog while the island shows the volume.
+            dismissSafetyWarningH();
             return;
         }
         if (D.BUG) {
@@ -1351,6 +1416,7 @@ public class VolumeDialogImpl implements VolumeDialog,
         mDialogView.animate().cancel();
         if (mShowing) {
             mShowing = false;
+            tellIsland(false);
             // Only logs when the volume dialog visibility is changed.
             Events.writeEvent(mContext, Events.EVENT_DISMISS_DIALOG, reason);
         }
@@ -1365,6 +1431,7 @@ public class VolumeDialogImpl implements VolumeDialog,
                     tryToRemoveCaptionsTooltip();
                     mExpanded = false;
                     cleanExpandedRows();
+                    if (mRinger != null && !isLandscape()) mRinger.setVisibility(View.GONE);
                     mExpandRows.setExpanded(mExpanded);
                 }, 50));
         if (!isLandscape()) {
@@ -1374,6 +1441,10 @@ public class VolumeDialogImpl implements VolumeDialog,
         animator.start();
         checkODICaptionsTooltip(true);
         mController.notifyVisible(false);
+        dismissSafetyWarningH();
+    }
+
+    private void dismissSafetyWarningH() {
         synchronized (mSafetyWarningLock) {
             if (mSafetyWarning != null) {
                 if (D.BUG) Log.d(TAG, "SafetyWarning dismissed");
@@ -1714,7 +1785,12 @@ public class VolumeDialogImpl implements VolumeDialog,
                         (ss.muted ? R.drawable.ic_volume_media_bt_mute
                                 : R.drawable.ic_volume_media_bt)
                 : mAutomute && ss.level == 0 ? row.iconMuteRes
-                : (ss.muted ? row.iconMuteRes : row.iconRes);
+                : ss.muted ? row.iconMuteRes
+                : isMusicStream && !isLandscape() ? R.drawable.ic_ios_cc_volume : row.iconRes;
+        if (!isLandscape()) {
+            row.icon.setImageTintList(ColorStateList.valueOf(ss.level > 0 && !ss.muted
+                    ? 0xFF5C5C60 : Color.WHITE));
+        }
         row.icon.setImageResource(iconRes);
         if (iconEnabled) {
             if (isRingStream) {
@@ -1774,13 +1850,16 @@ public class VolumeDialogImpl implements VolumeDialog,
             row.slider.requestFocus();
         }
         boolean useActiveColoring = isActive && row.slider.isEnabled();
-        final ColorStateList tint = useActiveColoring
+        final ColorStateList tint = !isLandscape()
+                ? ColorStateList.valueOf(useActiveColoring ? Color.WHITE : 0x99FFFFFF)
+                : useActiveColoring
                 ? Utils.getColorAccent(mContext).withAlpha(mDarkMode ?
                         SLIDER_PROGRESS_ALPHA_ACTIVE_DARK : SLIDER_PROGRESS_ALPHA_ACTIVE)
                 : Utils.getColorAccent(mContext).withAlpha(mDarkMode ?
                         SLIDER_PROGRESS_ALPHA_DARK : SLIDER_PROGRESS_ALPHA);
         if (tint == row.cachedTint) return;
         row.slider.setProgressTintList(tint);
+        if (!isLandscape()) row.slider.setProgressTintMode(android.graphics.PorterDuff.Mode.SRC_IN);
         row.cachedTint = tint;
     }
 
@@ -2119,6 +2198,10 @@ public class VolumeDialogImpl implements VolumeDialog,
         public void onStartTrackingTouch(SeekBar seekBar) {
             mRow.tracking = true;
             if (mRow.isAppVolumeRow) return;
+            if (!isLandscape() && !mExpanded) {
+                mRow.view.animate().scaleX(0.24f).setDuration(130).start();
+                mRow.icon.animate().alpha(0f).setDuration(90).start();
+            }
             if (D.BUG) Log.d(TAG, "onStartTrackingTouch"+ " " + mRow.stream);
             mController.setActiveStream(mRow.stream);
         }
@@ -2128,6 +2211,10 @@ public class VolumeDialogImpl implements VolumeDialog,
             if (D.BUG) Log.d(TAG, "onStopTrackingTouch"+ " " + mRow.stream);
             mRow.tracking = false;
             if (mRow.isAppVolumeRow) return;
+            if (!isLandscape()) {
+                mRow.view.animate().scaleX(1f).setDuration(160).start();
+                mRow.icon.animate().alpha(1f).setDuration(150).start();
+            }
             mRow.userAttempt = SystemClock.uptimeMillis();
             final int userLevel = getImpliedLevel(seekBar, seekBar.getProgress());
             Events.writeEvent(mContext, Events.EVENT_TOUCH_LEVEL_DONE, mRow.stream, userLevel);

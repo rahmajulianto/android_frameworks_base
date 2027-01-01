@@ -29,6 +29,7 @@ import android.os.SystemProperties;
 import com.android.internal.app.AlertActivity;
 import com.android.internal.app.AlertController;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 public class UsbDebuggingSecondaryUserActivity extends AlertActivity
         implements DialogInterface.OnClickListener {
@@ -49,6 +50,7 @@ public class UsbDebuggingSecondaryUserActivity extends AlertActivity
         ap.mPositiveButtonListener = this;
 
         setupAlert();
+        IosDialogGlass.apply(getWindow());
     }
 
     private class UsbDisconnectedReceiver extends BroadcastReceiver {

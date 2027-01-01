@@ -45,7 +45,6 @@
             android:paddingRight="@dimen/global_actions_grid_vertical_padding"
             android:paddingTop="@dimen/global_actions_grid_horizontal_padding"
             android:paddingBottom="@dimen/global_actions_grid_horizontal_padding"
-            android:background="?android:attr/colorBackgroundFloating"
         />
         <!-- For separated items-->
         <LinearLayout
@@ -60,7 +59,6 @@
             android:paddingTop="@dimen/global_actions_grid_horizontal_padding"
             android:paddingBottom="@dimen/global_actions_grid_horizontal_padding"
             android:orientation="horizontal"
-            android:background="?android:attr/colorBackgroundFloating"
             android:translationZ="@dimen/global_actions_translate"
         />
     </LinearLayout>

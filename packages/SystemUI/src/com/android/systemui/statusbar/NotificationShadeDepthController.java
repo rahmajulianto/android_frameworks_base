@@ -65,7 +65,23 @@ public final class NotificationShadeDepthController {
         syncBlur(anchorView);
     }
 
+    private View mRegionOwner;
+    private float[][] mRegions;
+
+    public void setGlassRegions(View owner, java.util.List<float[]> bounds) {
+        float[][] regions = bounds == null || bounds.isEmpty() || !isNativeBlurActive()
+                ? null : bounds.toArray(new float[bounds.size()][]);
+        if (regions == null && owner != mRegionOwner) return;
+        if (owner == mRegionOwner && java.util.Arrays.deepEquals(regions, mRegions)) return;
+        if (owner.getViewRootImpl() == null) return;
+        mBlurUtils.applyBlurRegions(owner.getViewRootImpl(), regions);
+        mRegionOwner = regions == null ? null : owner;
+        mRegions = regions;
+    }
+
     public void clearBlur(View anchorView) {
+        mRegions = null;
+        mRegionOwner = null;
         mShadeFraction = 0f;
         mControlCenterFraction = 0f;
         ViewRootImpl vri = anchorView != null ? anchorView.getViewRootImpl() : null;
@@ -87,7 +103,9 @@ public final class NotificationShadeDepthController {
         }
         // Smooth ease-out curve synchronized with finger gesture progress
         float eased = 1f - (1f - combined) * (1f - combined);
-        int radiusPx = mBlurUtils.blurRadiusOfRatio(eased);
+        float density = anchorView.getResources().getDisplayMetrics().density;
+        int radiusPx = Math.max(mBlurUtils.blurRadiusOfRatio(eased),
+                Math.round(density * Math.max(38f * mShadeFraction, 42f * mControlCenterFraction)));
         mBlurUtils.applyBlur(vri, radiusPx);
     }
 }

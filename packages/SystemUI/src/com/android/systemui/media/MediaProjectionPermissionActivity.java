@@ -45,6 +45,7 @@ import android.view.WindowManager;
 import android.widget.TextView;
 
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.util.Utils;
 
 public class MediaProjectionPermissionActivity extends Activity
@@ -172,6 +173,7 @@ public class MediaProjectionPermissionActivity extends Activity
         w.setType(WindowManager.LayoutParams.TYPE_SYSTEM_ALERT);
         w.addSystemFlags(SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS);
 
+        IosDialogGlass.apply(w);
         mDialog.show();
     }
 

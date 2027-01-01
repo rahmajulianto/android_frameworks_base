@@ -320,7 +320,8 @@ public class BatteryMeterView extends LinearLayout implements
                 return;
             default:
                 mShowBatteryPercent = Settings.System.getInt(mContext.getContentResolver(),
-                        Settings.System.STATUS_BAR_SHOW_BATTERY_PERCENT, BATTERY_PERCENT_HIDDEN);
+                        Settings.System.STATUS_BAR_SHOW_BATTERY_PERCENT,
+                        BATTERY_PERCENT_HIDDEN);
                 updatePercentView();
         }
     }
@@ -369,6 +370,7 @@ public class BatteryMeterView extends LinearLayout implements
             mRLandscapeDrawable.setCharging(mCharging);
             mLandscapeDrawable.setCharging(mCharging);
             mIosBatteryDrawable.setCharging(mCharging);
+            if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE) updateSbShowBatteryPercent();
             scaleBatteryMeterViews();
             mRLandscapeDrawableStyleA.setCharging(mCharging);
             mLandscapeDrawableStyleA.setCharging(mCharging);
@@ -467,7 +469,14 @@ public class BatteryMeterView extends LinearLayout implements
         final boolean drawPercentOnly = mShowPercentMode == MODE_ESTIMATE ||
                 mShowPercentMode == MODE_ON || mShowBatteryPercent == BATTERY_PERCENT_SHOW_OUTSIDE;
         if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE) {
-            removeBatteryPercentView();
+            if (drawPercentOnly && !showing) {
+                mBatteryPercentView = loadPercentView();
+                mBatteryPercentView.setTextColor(mTextColor);
+                mBatteryPercentView.setPaddingRelative(0, 0, Math.round(getResources().getDisplayMetrics().density * 4), 0);
+                addView(mBatteryPercentView, 0, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+            } else if (!drawPercentOnly) {
+                removeBatteryPercentView();
+            }
             mIosBatteryDrawable.setShowPercent(drawPercentInside);
             scaleBatteryMeterViews();
             updatePercentText();
@@ -582,8 +591,8 @@ public class BatteryMeterView extends LinearLayout implements
 
         if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE) {
             float d = res.getDisplayMetrics().density;
-            batteryWidth = Math.round(30f * d);
-            batteryHeight = Math.round(14.5f * d);
+            batteryWidth = Math.round(28f * d);
+            batteryHeight = Math.round(15.5f * d);
         } else if (mBatteryStyle == BATTERY_STYLE_RLANDSCAPE) {
             batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_landscape_default);
             batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_landscape_default);

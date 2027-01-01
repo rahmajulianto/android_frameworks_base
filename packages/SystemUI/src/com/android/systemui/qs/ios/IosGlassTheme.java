@@ -62,6 +62,14 @@ final class IosGlassTheme {
     static final int IC_SHIELD = 29;
     static final int IC_HEART = 30;
     static final int IC_MINUS = 31;
+    static final int IC_CAR = 32;
+    static final int IC_EARBUDS = 33;
+    static final int IC_QR = 34;
+    static final int IC_SHARE = 35;
+    static final int IC_LINK = 36;
+    static final int IC_GLOBE = 37;
+    static final int IC_OPTIONS = 38;
+    static final int IC_SPEAKER = 39;
 
     static int dp(Context ctx, float v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
@@ -224,6 +232,67 @@ final class IosGlassTheme {
             mPath.reset();
 
             switch (mId) {
+                case IC_OPTIONS:
+                    mStroke.setStrokeWidth(2.1f);
+                    mPath.moveTo(6, 9); mPath.lineTo(12, 3); mPath.lineTo(18, 9);
+                    mPath.moveTo(6, 15); mPath.lineTo(12, 21); mPath.lineTo(18, 15);
+                    c.drawPath(mPath, mStroke);
+                    break;
+                case IC_SPEAKER:
+                    mPath.moveTo(5, 8); mPath.lineTo(10, 8); mPath.lineTo(17, 2);
+                    mPath.lineTo(17, 22); mPath.lineTo(10, 16); mPath.lineTo(5, 16);
+                    mPath.close();
+                    c.drawPath(mPath, mFill);
+                    break;
+                case IC_QR:
+                    mStroke.setStrokeWidth(1.6f);
+                    mStroke.setAlpha(120);
+                    for (int j = 0; j < 4; j++) {
+                        mPath.moveTo(2, 7); mPath.lineTo(2, 4); mPath.quadTo(2, 2, 4, 2); mPath.lineTo(7, 2);
+                        c.drawPath(mPath, mStroke);
+                        mPath.reset();
+                        c.rotate(90, 12, 12);
+                    }
+                    mStroke.setColor(mColor);
+                    mStroke.setStrokeWidth(1);
+                    c.drawRect(7, 7, 11, 11, mStroke);
+                    c.drawRect(13, 7, 17, 11, mStroke);
+                    c.drawRect(7, 13, 11, 17, mStroke);
+                    c.drawRect(8.3f, 8.3f, 9.7f, 9.7f, mFill);
+                    c.drawRect(14.3f, 8.3f, 15.7f, 9.7f, mFill);
+                    c.drawRect(8.3f, 14.3f, 9.7f, 15.7f, mFill);
+                    c.drawRect(13, 13, 15, 15, mFill);
+                    c.drawRect(16, 13, 17, 14, mFill);
+                    c.drawRect(13, 16, 14, 17, mFill);
+                    c.drawRect(15, 15, 17, 17, mFill);
+                    break;
+                case IC_SHARE:
+                    mStroke.setStrokeWidth(1.45f);
+                    c.drawCircle(12, 12, 1.8f, mFill);
+                    for (int r = 4; r <= 10; r += 3) {
+                        c.drawArc(12-r,12-r,12+r,12+r,118,304,false,mStroke);
+                    }
+                    break;
+                case IC_LINK:
+                    mStroke.setStrokeWidth(1.4f);
+                    c.scale(0.94f,0.94f,12,12);
+                    mPath.moveTo(6,14); mPath.lineTo(5,14);
+                    mPath.arcTo(1,6,9,14,90,180,false);
+                    mPath.lineTo(13,6); mPath.arcTo(9,6,17,14,270,180,false);
+                    mPath.lineTo(10,14);
+                    c.drawPath(mPath, mStroke);
+                    c.rotate(180,12,12);
+                    c.drawPath(mPath,mStroke);
+                    break;
+                case IC_GLOBE:
+                    mStroke.setStrokeWidth(1.45f);
+                    c.scale(0.94f,0.94f,12,12);
+                    c.drawCircle(12, 10, 8, mStroke);
+                    c.drawOval(8, 2, 16, 18, mStroke);
+                    c.drawLine(4, 10, 20, 10, mStroke);
+                    c.drawLine(12, 18, 12, 22, mStroke);
+                    c.drawLine(7, 22, 17, 22, mStroke);
+                    break;
                 case IC_PLUS:
                     c.drawLine(12, 5.5f, 12, 18.5f, mStroke);
                     c.drawLine(5.5f, 12, 18.5f, 12, mStroke);
@@ -233,7 +302,8 @@ final class IosGlassTheme {
                     c.drawLine(6.5f, 12, 17.5f, 12, mStroke);
                     break;
                 case IC_POWER:
-                    c.drawArc(new RectF(5.5f, 5.5f, 18.5f, 18.5f), -58f, 296f, false, mStroke);
+                    mStroke.setStrokeWidth(1.55f);
+                    c.drawArc(5.5f, 5.5f, 18.5f, 18.5f, -58f, 296f, false, mStroke);
                     c.drawLine(12, 4.0f, 12, 11.5f, mStroke);
                     break;
                 case IC_AIRPLANE:
@@ -444,7 +514,33 @@ final class IosGlassTheme {
                     c.drawLine(19.5f, 12f, 19.5f, 14.8f, mStroke);
                     c.restore();
                     break;
+                case IC_EARBUDS:
+                    for (int i = 0; i < 2; i++) {
+                        c.save();
+                        if (i == 1) c.scale(-1, 1, 12, 12);
+                        c.drawRoundRect(2, 4, 10, 11, 3.5f, 3.5f, mFill);
+                        c.drawRoundRect(7, 8, 10, 20, 1.5f, 1.5f, mFill);
+                        c.restore();
+                    }
+                    break;
+                case IC_CAR:
+                    for (int y = 3; y <= 21; y += 6) {
+                        c.drawCircle(1.5f, y, 1, mFill);
+                        c.drawCircle(22.5f, y, 1, mFill);
+                    }
+                    c.drawRoundRect(4, 10, 20, 18, 3, 3, mStroke);
+                    mPath.moveTo(5, 10); mPath.lineTo(7, 5); mPath.lineTo(17, 5); mPath.lineTo(19, 10);
+                    c.drawPath(mPath, mStroke);
+                    c.drawCircle(8, 14, 1.3f, mFill);
+                    c.drawCircle(16, 14, 1.3f, mFill);
+                    c.drawLine(6, 18, 6, 20, mStroke);
+                    c.drawLine(18, 18, 18, 20, mStroke);
+                    break;
                 case IC_SETTINGS:
+                    for (int i = 0; i < 10; i++) {
+                        c.drawLine(12, 3, 12, 4.5f, mStroke);
+                        c.rotate(36, 12, 12);
+                    }
                     mStroke.setStrokeWidth(2.0f);
                     c.drawCircle(12, 12, 3.2f, mStroke);
                     c.drawCircle(12, 12, 7.2f, mStroke);

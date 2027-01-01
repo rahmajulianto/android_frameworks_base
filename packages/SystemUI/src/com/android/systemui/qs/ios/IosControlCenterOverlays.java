@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -25,6 +26,7 @@ import android.widget.TextView;
 import com.android.systemui.R;
 
 import java.util.List;
+
 
 /**
  * Full-screen iOS 27 Liquid Glass modal overlays inside Control Center:
@@ -86,11 +88,8 @@ final class IosControlCenterOverlays extends FrameLayout {
         void sendMediaNext();
         void openMediaOutput();
 
-        List<String> getHiddenTileIds();
-        String getTileLabel(String id);
-        int getTileGlyph(String id);
-        void restoreHiddenTile(String id);
-        void onOverlayDismissed();
+        void onOverlayVisibilityChanged(boolean visible);
+        void onOverlayMoved();
     }
 
     private static final int GLASS_PILL_TINT = 0x26FFFFFF;
@@ -101,6 +100,7 @@ final class IosControlCenterOverlays extends FrameLayout {
     private final Host mHost;
     private final IosLiquidGlassEngine mGlassEngine;
     private final FrameLayout mStage;
+    private final android.graphics.Rect mSeen = new android.graphics.Rect();
     private final Typeface mSfMedium;
     private final Typeface mSfRegular;
     private boolean mShowing = false;
@@ -153,16 +153,18 @@ final class IosControlCenterOverlays extends FrameLayout {
         mShowing = false;
         setVisibility(GONE);
         mStage.removeAllViews();
+        mHost.onOverlayVisibilityChanged(false);
     }
 
     void dismiss() {
         if (mRefresh != null) removeCallbacks(mRefresh);
         if (!mShowing) return;
         mShowing = false;
-        animate().alpha(0f).setDuration(150).withEndAction(() -> {
+        animate().alpha(0f).setDuration(150).setUpdateListener(a -> mHost.onOverlayMoved())
+                .withEndAction(() -> {
             setVisibility(GONE);
             mStage.removeAllViews();
-            mHost.onOverlayDismissed();
+            mHost.onOverlayVisibilityChanged(false);
         }).start();
     }
 
@@ -172,6 +174,7 @@ final class IosControlCenterOverlays extends FrameLayout {
         mStage.removeAllViews();
         mStage.addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         mShowing = true;
+        mHost.onOverlayVisibilityChanged(true);
         setVisibility(VISIBLE);
         requestFocus();
         invalidate();
@@ -183,7 +186,41 @@ final class IosControlCenterOverlays extends FrameLayout {
         content.setScaleX(0.93f);
         content.setScaleY(0.93f);
         animate().alpha(1f).setDuration(170).start();
-        content.animate().scaleX(1f).scaleY(1f).setDuration(210).start();
+        content.animate().scaleX(1f).scaleY(1f).setDuration(210)
+                .setUpdateListener(a -> mHost.onOverlayMoved()).withEndAction(() -> {
+            if (mShowing && content.getParent() == mStage) mHost.onOverlayVisibilityChanged(true);
+        }).start();
+    }
+
+    /** Every pill, card and slider of the overlay is a lens, like the controls it came from. */
+    void addGlass(List<float[]> regions, float blurPx) { addGlass(mStage, regions, blurPx); }
+
+    private void addGlass(View v, List<float[]> regions, float blurPx) {
+        if (regions.size() >= 30 || v.getVisibility() != VISIBLE) return;
+        int w = v.getWidth(), h = v.getHeight();
+        boolean glass = v.getBackground() instanceof IosLiquidGlassDrawable;
+        if ((glass || v instanceof IosVerticalSlider) && v.getGlobalVisibleRect(mSeen)
+                && mSeen.height() >= h * 0.9f) {
+            float[] region = IosWindowGlass.region(v, glass
+                    ? ((IosLiquidGlassDrawable) v.getBackground()).cornerRadius(w, h)
+                    : Math.min(w, h) / 2f, blurPx);
+            if (region != null) regions.add(region);
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                addGlass(group.getChildAt(i), regions, blurPx);
+            }
+        }
+    }
+
+    private void styleSeekBar(SeekBar bar) {
+        bar.setProgressDrawable(mCtx.getDrawable(R.drawable.ios_seek_track));
+        bar.setThumb(mCtx.getDrawable(R.drawable.ios_seek_thumb));
+        // Half the thumb, which would otherwise be cut off at both ends.
+        bar.setPadding(dp(19), bar.getPaddingTop(), dp(19), bar.getPaddingBottom());
+        bar.setSplitTrack(false);
+        bar.setBackground(null);
     }
 
     private int maxColumnWidth() {
@@ -194,6 +231,9 @@ final class IosControlCenterOverlays extends FrameLayout {
     // 1. Expanded Connectivity Overlay (7 full-width translucent pill rows)
     void showConnectivityOverlay() {
         ScrollView sv = new ScrollView(mCtx);
+        sv.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
+            if (mShowing) mHost.onOverlayMoved();
+        });
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
 
@@ -549,7 +589,9 @@ final class IosControlCenterOverlays extends FrameLayout {
 
         int colW = maxColumnWidth();
         LinearLayout card = new LinearLayout(mCtx);
-        card.setOrientation(LinearLayout.HORIZONTAL);
+        int height = mCtx.getResources().getDisplayMetrics().heightPixels;
+        boolean tall = height > colW + dp(240);
+        card.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         IosLiquidGlassDrawable cardBg = new IosLiquidGlassDrawable(
                 mCtx, IosLiquidGlassDrawable.MODE_LIVE_SCREEN, 28f, false, GLASS_PILL_TINT);
@@ -574,11 +616,12 @@ final class IosControlCenterOverlays extends FrameLayout {
             artIv.setImageDrawable(new IosGlassTheme.GlyphDrawable(IosGlassTheme.IC_MUSIC, 0xCCFFFFFF));
             artBox.addView(artIv, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
         }
-        card.addView(artBox, new LinearLayout.LayoutParams(dp(116), dp(116)));
+        int artSize = tall ? colW - dp(32) : dp(116);
+        card.addView(artBox, new LinearLayout.LayoutParams(artSize, artSize));
 
         LinearLayout right = new LinearLayout(mCtx);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setPadding(dp(14), dp(2), dp(2), dp(2));
+        right.setPadding(tall ? 0 : dp(14), tall ? dp(14) : dp(2), dp(2), dp(2));
 
         LinearLayout topRow = new LinearLayout(mCtx);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -632,7 +675,24 @@ final class IosControlCenterOverlays extends FrameLayout {
                 new LinearLayout.LayoutParams(0, dp(42), 1f));
         right.addView(controls, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        card.addView(right, new LinearLayout.LayoutParams(0, dp(116), 1f));
+        card.addView(right, tall
+                ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(116))
+                : new LinearLayout.LayoutParams(0, dp(116), 1f));
+        if (tall) {
+            SeekBar volume = new SeekBar(mCtx);
+            volume.setContentDescription("Media volume");
+            volume.setMax(100);
+            volume.setProgress(Math.round(mHost.getVolumeProgress() * 100));
+            styleSeekBar(volume);
+            volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int progress, boolean user) {
+                    if (user) mHost.setVolumeProgress(progress / 100f);
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar) {}
+                @Override public void onStopTrackingTouch(SeekBar bar) {}
+            });
+            card.addView(volume, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(48)));
+        }
         wrap.addView(card, new LinearLayout.LayoutParams(colW, LayoutParams.WRAP_CONTENT));
         present(wrap);
     }
@@ -690,6 +750,7 @@ final class IosControlCenterOverlays extends FrameLayout {
         sheet.addView(sub, sLp);
 
         SeekBar sb = new SeekBar(mCtx);
+        styleSeekBar(sb);
         sb.setMax(100);
         sb.setProgress(Math.round(mHost.getGlassTintLevel() * 100f));
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

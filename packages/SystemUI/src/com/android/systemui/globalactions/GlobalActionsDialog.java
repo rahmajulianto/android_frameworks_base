@@ -67,6 +67,7 @@ import android.view.LayoutInflater;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
@@ -74,6 +75,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ImageView.ScaleType;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.android.internal.R;
@@ -100,7 +102,7 @@ import com.android.systemui.colorextraction.SysuiColorExtractor;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
 import com.android.systemui.plugins.GlobalActionsPanelPlugin;
-import com.android.systemui.statusbar.phone.ScrimController;
+import com.android.systemui.qs.ios.IosWindowGlass;
 import com.android.systemui.statusbar.phone.StatusBarWindowController;
 import com.android.systemui.statusbar.phone.UnlockMethodCache;
 import com.android.systemui.statusbar.policy.ConfigurationController;
@@ -666,19 +668,12 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
         public View create(
                 Context context, View convertView, ViewGroup parent, LayoutInflater inflater) {
             View v = super.create(context, convertView, parent, inflater);
-            int textColor;
-            if (shouldBeSeparated()) {
-                textColor = v.getResources().getColor(
-                        com.android.systemui.R.color.global_actions_alert_text);
-            } else {
-                textColor = v.getResources().getColor(
-                        com.android.systemui.R.color.global_actions_text);
-            }
             TextView messageView = v.findViewById(R.id.message);
-            messageView.setTextColor(textColor);
             messageView.setSelected(true); // necessary for marquee to work
             ImageView icon = (ImageView) v.findViewById(R.id.icon);
-            icon.getDrawable().setTint(textColor);
+            // The badge behind the icon is white in both themes.
+            icon.getDrawable().setTint(v.getResources().getColor(
+                    com.android.systemui.R.color.GM2_red_700));
             return v;
         }
 
@@ -1240,6 +1235,8 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
 
         @Override
         public void onClickItem(int position) {
+            // A drag can end while the menu is closing already.
+            if (mDialog == null) return;
             Action item = mAdapter.getItem(position);
             if (!(item instanceof SilentModeTriStateAction)
                     && !(item instanceof AdvancedAction)) {
@@ -1251,6 +1248,11 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
         @Override
         public boolean shouldBeSeparated(int position) {
             return getItem(position).shouldBeSeparated();
+        }
+
+        @Override
+        public boolean isPowerOff(int position) {
+            return getItem(position) instanceof PowerAction;
         }
     }
 
@@ -1301,6 +1303,20 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
         boolean onLongPress();
     }
 
+    /** A portrait column shows capsules, every other layout shows icons above their label. */
+    private static int getItemLayoutId(ViewGroup parent) {
+        for (ViewParent p = parent; p instanceof View; p = p.getParent()) {
+            if (p instanceof GlobalActionsSliderLayout) {
+                return com.android.systemui.R.layout.global_actions_round_item;
+            }
+            if (p instanceof GlobalActionsColumnLayout
+                    && ((GlobalActionsColumnLayout) p).getOrientation() == LinearLayout.VERTICAL) {
+                return com.android.systemui.R.layout.global_actions_pill_item;
+            }
+        }
+        return com.android.systemui.R.layout.global_actions_grid_item;
+    }
+
     /**
      * A single press action maintains no state, just responds to a press
      * and takes an action.
@@ -1343,13 +1359,9 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
             }
         }
 
-        protected int getActionLayoutId(Context context) {
-            return com.android.systemui.R.layout.global_actions_grid_item;
-        }
-
         public View create(
                 Context context, View convertView, ViewGroup parent, LayoutInflater inflater) {
-            View v = inflater.inflate(getActionLayoutId(context), parent,
+            View v = inflater.inflate(getItemLayoutId(parent), parent,
                     false);
 
             ImageView icon = (ImageView) v.findViewById(R.id.icon);
@@ -1545,7 +1557,7 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
         public View create(
                 Context context, View convertView, ViewGroup parent, LayoutInflater inflater) {
             mContext = context;
-            View v = inflater.inflate(com.android.systemui.R.layout.global_actions_grid_item, parent,
+            View v = inflater.inflate(getItemLayoutId(parent), parent,
                     false);
 
             TextView statusView = (TextView) v.findViewById(R.id.status);
@@ -1844,6 +1856,7 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
         private boolean mKeyguardShowing;
         private boolean mShowing;
         private float mScrimAlpha;
+        private boolean mGlassBackdrop;
         private ResetOrientationData mResetOrientationData;
         private boolean mHadTopUi;
         private final StatusBarWindowController mStatusBarWindowController;
@@ -1879,6 +1892,12 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
 
             mPanelController = plugin;
             initializeLayout();
+            new IosWindowGlass(window.getDecorView(), glass -> {
+                if (mGlassBackdrop) {
+                    glass.addSheet(mBackgroundDrawable.getAlpha() / (255f * mScrimAlpha));
+                }
+                glass.addCards(mGlobalActionsLayout);
+            });
         }
 
         private boolean shouldUsePanel() {
@@ -1955,8 +1974,21 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
                 initializePanel();
             }
             if (mBackgroundDrawable == null) {
-                mBackgroundDrawable = new ScrimDrawable();
-                mScrimAlpha = ScrimController.GRADIENT_SCRIM_ALPHA;
+                mGlassBackdrop = true;
+                mBackgroundDrawable = new GlobalActionsScrim();
+                // Transparent before it is set, otherwise the window becomes an opaque one.
+                mBackgroundDrawable.setAlpha(0);
+                getWindow().getDecorView().setSystemUiVisibility(0);
+                // White labels stay readable over a white wallpaper.
+                mScrimAlpha = IosWindowGlass.isSupported(mContext) ? 0.56f : 0.86f;
+            }
+            if (mBackgroundDrawable instanceof GlobalActionsScrim) {
+                GlobalActionsScrim scrim = (GlobalActionsScrim) mBackgroundDrawable;
+                if (mGlobalActionsLayout instanceof GlobalActionsSliderLayout) {
+                    ((GlobalActionsSliderLayout) mGlobalActionsLayout).setScrim(scrim);
+                } else {
+                    scrim.setHole(0, 0, 0, 0);
+                }
             }
             getWindow().setBackgroundDrawable(mBackgroundDrawable);
         }
@@ -1978,13 +2010,13 @@ public class GlobalActionsDialog implements DialogInterface.OnDismissListener,
                 if (useGridLayout) {
                     return com.android.systemui.R.layout.global_actions_grid_seascape;
                 } else {
-                    return com.android.systemui.R.layout.global_actions_column_seascape;
+                    return com.android.systemui.R.layout.global_actions_slider;
                 }
             } else {
                 if (useGridLayout) {
                     return com.android.systemui.R.layout.global_actions_grid;
                 } else {
-                    return com.android.systemui.R.layout.global_actions_column;
+                    return com.android.systemui.R.layout.global_actions_slider;
                 }
             }
         }

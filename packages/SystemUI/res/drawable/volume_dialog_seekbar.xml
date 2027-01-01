@@ -10,9 +10,9 @@
                     android:state_enabled="false" />
                 <item>
                     <shape android:shape="rectangle">
-                        <corners android:radius="?android:attr/dialogCornerRadius" />
+                        <corners android:radius="24dp" />
                         <size android:height="@dimen/volume_dialog_panel_width" />
-                        <solid android:color="@color/nad58_qs_bright_fill" />
+                        <solid android:color="#FFFFFFFF" />
                     </shape>
                 </item>
             </selector>

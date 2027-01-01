@@ -49,6 +49,7 @@ public class RowInflaterTask implements InflationTask, AsyncLayoutInflater.OnInf
             mInflateOrigin = new Throwable("inflate requested here");
         }
         mListener = listener;
+        // Glass cards follow the system theme: dark text on light glass, light text on dark.
         AsyncLayoutInflater inflater = new AsyncLayoutInflater(context);
         mEntry = entry;
         entry.setInflationTask(this);

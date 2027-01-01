@@ -926,6 +926,29 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 visualStabilityManager, callback);
     }
 
+    /** True for the newest child, whose card stands for the whole collapsed group. */
+    public boolean isTopOfStack() {
+        return mNotificationParent != null && mNotificationParent.mChildrenContainer != null
+                && mNotificationParent.mChildrenContainer.isTopOfStack(this);
+    }
+
+    /** True while the group is drawn as one card with the edges of the others below it. */
+    public boolean isCollapsedStack() {
+        return mIsSummaryWithChildren && !mChildrenExpanded && !isGroupExpanded()
+                && !shouldShowPublic() && mChildrenContainer.isStack();
+    }
+
+    /** Opens a collapsed stack, like the expand button of the group header. */
+    public void expandStack() {
+        mExpandClickListener.onClick(this);
+    }
+
+    /** Room below the front card and how many more cards show their edge there. */
+    public void setStackEdges(float peek, int layers) {
+        boolean hidden = shouldShowPublic();
+        mBackgroundNormal.setStackEdges(hidden ? 0f : peek, hidden ? 0 : layers);
+    }
+
     /** Updates states of all children. */
     public void updateChildrenStates(AmbientState ambientState) {
         if (mIsSummaryWithChildren) {
@@ -1279,15 +1302,6 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             NotificationContentView notificationContentView) {
         if (getShowingLayout() == notificationContentView) {
             setTintColor(customBackgroundColor, animate);
-        }
-    }
-
-    @Override
-    protected void setBackgroundTintColor(int color) {
-        super.setBackgroundTintColor(color);
-        NotificationContentView view = getShowingLayout();
-        if (view != null) {
-            view.setBackgroundTintColor(color);
         }
     }
 

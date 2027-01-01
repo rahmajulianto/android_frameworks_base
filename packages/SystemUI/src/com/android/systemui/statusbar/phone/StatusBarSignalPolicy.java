@@ -212,7 +212,27 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
         state.volteId = stackedVoiceId;
 
         // Always send a copy to maintain value type semantics
-        mIconController.setMobileIcons(mSlotMobile, MobileIconState.copyStates(mMobileStates));
+        List<MobileIconState> icons = MobileIconState.copyStates(mMobileStates);
+        MobileIconState primary = null;
+        for (MobileIconState icon : icons) {
+            if (!icon.visible) continue;
+            if (primary == null) {
+                primary = icon;
+            } else if (primary.secondStrength < 0) {
+                primary.secondStrength = icon.strengthId;
+                if (icon.contentDescription != null) {
+                    primary.contentDescription = primary.contentDescription == null
+                            ? icon.contentDescription : primary.contentDescription + ", " + icon.contentDescription;
+                }
+                if (primary.typeId == 0 && icon.typeId != 0) {
+                    primary.typeId = icon.typeId;
+                    primary.typeContentDescription = icon.typeContentDescription;
+                }
+                primary.roaming |= icon.roaming;
+                icon.visible = false;
+            }
+        }
+        mIconController.setMobileIcons(mSlotMobile, icons);
 
         if (typeChanged) {
             WifiIconState wifiCopy = mWifiIconState.copy();
@@ -399,6 +419,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
     public static class MobileIconState extends SignalIconState {
         public int subId;
         public int strengthId;
+        public int secondStrength = -1;
         public int typeId;
         public boolean roaming;
         public boolean needsLeadingPadding;
@@ -420,7 +441,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
             }
             MobileIconState that = (MobileIconState) o;
             return subId == that.subId &&
-                    strengthId == that.strengthId &&
+                    strengthId == that.strengthId && secondStrength == that.secondStrength &&
                     typeId == that.typeId &&
                     roaming == that.roaming &&
                     needsLeadingPadding == that.needsLeadingPadding &&
@@ -432,7 +453,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
         public int hashCode() {
 
             return Objects
-                    .hash(super.hashCode(), subId, strengthId, typeId, roaming, needsLeadingPadding,
+                    .hash(super.hashCode(), subId, strengthId, secondStrength, typeId, roaming, needsLeadingPadding,
                             typeContentDescription);
         }
 
@@ -446,6 +467,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
             super.copyTo(other);
             other.subId = subId;
             other.strengthId = strengthId;
+            other.secondStrength = secondStrength;
             other.typeId = typeId;
             other.roaming = roaming;
             other.needsLeadingPadding = needsLeadingPadding;

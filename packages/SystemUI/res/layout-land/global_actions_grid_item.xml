@@ -28,33 +28,41 @@
     android:layout_marginRight="@dimen/global_actions_grid_item_vertical_margin"
 >
     <LinearLayout
-        android:layout_width="@dimen/global_actions_grid_item_height"
-        android:layout_height="@dimen/global_actions_grid_item_width"
+        android:layout_width="88dp"
+        android:layout_height="wrap_content"
         android:gravity="top|center_horizontal"
         android:orientation="vertical"
     >
-        <ImageView
-            android:id="@*android:id/icon"
-            android:layout_width="@dimen/global_actions_grid_item_icon_width"
-            android:layout_height="@dimen/global_actions_grid_item_icon_height"
-            android:layout_marginTop="@dimen/global_actions_grid_item_icon_top_margin"
-            android:layout_marginBottom="@dimen/global_actions_grid_item_icon_bottom_margin"
-            android:layout_marginLeft="@dimen/global_actions_grid_item_icon_side_margin"
-            android:layout_marginRight="@dimen/global_actions_grid_item_icon_side_margin"
-            android:scaleType="centerInside"
-        />
+        <!-- Round glass button; a grid puts all of its items on one glass card instead -->
+        <FrameLayout
+            android:id="@+id/global_actions_glass"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:stateListAnimator="@animator/ios_glass_press">
+            <ImageView
+                android:id="@*android:id/icon"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
+                android:background="@drawable/nad58_power_badge"
+                android:padding="9dp"
+                android:tint="@color/nad58_power_icon"
+                android:scaleType="centerInside"
+            />
+        </FrameLayout>
 
         <TextView
             android:id="@*android:id/message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
             android:ellipsize="marquee"
             android:marqueeRepeatLimit="marquee_forever"
             android:singleLine="true"
             android:gravity="center"
-            android:textSize="12dp"
-            android:textColor="@color/global_actions_text"
-            android:textAppearance="?android:attr/textAppearanceSmall"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/nad58_power_text"
         />
 
         <TextView
@@ -63,8 +71,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="@color/global_actions_text"
-            android:textAppearance="?android:attr/textAppearanceSmall"
+            android:textSize="11sp"
+            android:textColor="@color/nad58_power_text"
         />
     </LinearLayout>
 </LinearLayout>

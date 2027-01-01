@@ -30,6 +30,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 /**
  * Activity that alerts the user when contaminant is detected on USB port.
@@ -54,6 +55,7 @@ public class UsbContaminantActivity extends Activity implements View.OnClickList
 
         super.onCreate(icicle);
         setContentView(R.layout.contaminant_dialog);
+        IosDialogGlass.apply(window);
 
         Intent intent = getIntent();
         ParcelableUsbPort port = intent.getParcelableExtra(UsbManager.EXTRA_PORT);

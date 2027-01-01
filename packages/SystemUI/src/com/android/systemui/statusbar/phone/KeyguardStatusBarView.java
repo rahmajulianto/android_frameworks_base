@@ -469,6 +469,17 @@ public class KeyguardStatusBarView extends RelativeLayout
         mBatteryView.updatePercentView();
     }
 
+    void setNotificationShadeVisible(boolean visible) {
+        if (!visible) {
+            updateIconsAndTextColors();
+            return;
+        }
+        com.android.systemui.qs.ios.IosLiquidGlassEngine glass =
+                com.android.systemui.qs.ios.IosLiquidGlassEngine.get(mContext);
+        boolean light = glass.isClockBackdropLight(glass.useAppBackground());
+        applyIconColors(light ? 0xff1c1c1e : Color.WHITE, light ? 1f : 0f);
+    }
+
     private void updateIconsAndTextColors() {
         @ColorInt int textColor = Utils.getColorAttrDefaultColor(mContext,
                 R.attr.wallpaperTextColor);
@@ -476,6 +487,10 @@ public class KeyguardStatusBarView extends RelativeLayout
                 Color.luminance(textColor) < 0.5 ? R.color.dark_mode_icon_color_single_tone :
                 R.color.light_mode_icon_color_single_tone);
         float intensity = textColor == Color.WHITE ? 0 : 1;
+        applyIconColors(iconColor, intensity);
+    }
+
+    private void applyIconColors(int iconColor, float intensity) {
         mCarrierLabel.setTextColor(iconColor);
         if (mIconManager != null) {
             mIconManager.setTint(iconColor);

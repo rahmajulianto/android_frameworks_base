@@ -2502,4 +2502,7 @@
     <!-- Notification content text when switching to a default launcher that supports gesture navigation [CHAR LIMIT=NONE] -->
     <string name="notification_content_gesture_nav_available">Go to Settings to update system navigation</string>
 
+    <!-- Text on the slider of the power menu that powers the phone off. Lower case. [CHAR LIMIT=24] -->
+    <string name="power_menu_slide_to_power_off">slide to power off</string>
+
 </resources>

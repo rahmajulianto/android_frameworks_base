@@ -13,7 +13,13 @@
     See the License for the specific language governing permissions and
     limitations under the License.
 -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:insetLeft="1.5dp"
-    android:insetRight="1.5dp"
-    android:drawable="@drawable/ic_alarm_dim" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:alpha="0.5" android:width="18dp" android:height="16dp"
+    android:viewportWidth="22" android:viewportHeight="20">
+    <group android:translateX="1">
+        <path android:fillColor="#ffffffff" android:fillType="evenOdd"
+            android:pathData="M10,2.65a7.55,7.55 0,1 0,0.01,0Z M10,6a0.78,0.78 0,0 1,0.78,0.78V10l2.35,1.5a0.78,0.78 0,0 1,-0.84,1.31L9.6,11.08Q9.22,10.85 9.22,10.4V6.78Q9.22,6 10,6Z M1.6,6.52C0.4,3.6 3.35,0.6 6.45,1.73Q6.85,1.95 6.46,2.19Q3.4,3.6 2.04,6.5Q1.8,6.9 1.6,6.52Z M18.4,6.52C19.6,3.6 16.65,0.6 13.55,1.73Q13.15,1.95 13.54,2.19Q16.6,3.6 17.96,6.5Q18.2,6.9 18.4,6.52Z"/>
+        <path android:strokeColor="#ffffffff" android:strokeWidth="1.65" android:strokeLineCap="round"
+            android:pathData="M5.6,15.8L4.2,17.9M14.4,15.8L15.8,17.9"/>
+    </group>
+</vector>

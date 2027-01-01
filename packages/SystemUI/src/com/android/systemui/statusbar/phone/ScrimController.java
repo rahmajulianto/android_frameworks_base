@@ -454,7 +454,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, OnCo
             // Darken scrim as you pull down the shade when unlocked
             float behindFraction = getInterpolatedFraction();
             behindFraction = (float) Math.pow(behindFraction, 0.8f);
-            mCurrentBehindAlpha = behindFraction * GRADIENT_SCRIM_ALPHA_BUSY;
+            com.android.systemui.qs.ios.IosLiquidGlassEngine engine =
+                    com.android.systemui.qs.ios.IosLiquidGlassEngine.get(mContext);
+            // The Notification Center draws its own wallpaper and picks its inks from it, so it
+            // needs no heavy scrim either, even where the compositor cannot blur.
+            boolean glass = engine.isNativeLiveBlurEnabled()
+                    || engine.isCurtainActive() && engine.getPanelWallpaperSharp() != null;
+            mCurrentBehindAlpha = behindFraction * (glass ? 0.12f : GRADIENT_SCRIM_ALPHA_BUSY);
             mCurrentInFrontAlpha = 0;
         } else if (mState == ScrimState.KEYGUARD || mState == ScrimState.PULSING) {
             // Either darken of make the scrim transparent when you

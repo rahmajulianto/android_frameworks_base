@@ -1417,6 +1417,7 @@ public class StatusBar extends SystemUI implements DemoMode,
                 mNotificationPanel.addExpansionListener((fraction, expanded) ->
                         mLumaIsland.setShadeExpanded(expanded || fraction > 0.03f));
             }
+            updateLumaIslandFullscreen();
         }
     }
 
@@ -2590,23 +2591,29 @@ public class StatusBar extends SystemUI implements DemoMode,
     }
 
     public void maybeEscalateHeadsUp() {
-        mHeadsUpManager.getAllEntries().forEach(entry -> {
-            final StatusBarNotification sbn = entry.notification;
-            final Notification notification = sbn.getNotification();
-            if (notification.fullScreenIntent != null) {
-                if (DEBUG) {
-                    Log.d(TAG, "converting a heads up to fullScreen");
-                }
-                try {
-                    EventLog.writeEvent(EventLogTags.SYSUI_HEADS_UP_ESCALATION,
-                            sbn.getKey());
-                    notification.fullScreenIntent.send();
-                    entry.notifyFullScreenIntentLaunched();
-                } catch (PendingIntent.CanceledException e) {
-                }
-            }
-        });
+        mHeadsUpManager.getAllEntries().forEach(this::escalateHeadsUp);
+        if (mLumaIsland != null) {
+            // Ringing calls whose heads-up was replaced by the island.
+            mLumaIsland.takeCallsToEscalate().forEach(this::escalateHeadsUp);
+        }
         mHeadsUpManager.releaseAllImmediately();
+    }
+
+    private void escalateHeadsUp(NotificationEntry entry) {
+        final StatusBarNotification sbn = entry.notification;
+        final Notification notification = sbn.getNotification();
+        if (notification.fullScreenIntent != null) {
+            if (DEBUG) {
+                Log.d(TAG, "converting a heads up to fullScreen");
+            }
+            try {
+                EventLog.writeEvent(EventLogTags.SYSUI_HEADS_UP_ESCALATION,
+                        sbn.getKey());
+                notification.fullScreenIntent.send();
+                entry.notifyFullScreenIntentLaunched();
+            } catch (PendingIntent.CanceledException e) {
+            }
+        }
     }
 
     /**
@@ -3036,13 +3043,18 @@ public class StatusBar extends SystemUI implements DemoMode,
                 mAutoHideController.touchAutoHide();
             }
             mStatusBarStateController.setSystemUiVisibility(mSystemUiVisibility);
-            if (mLumaIsland != null) {
-                mLumaIsland.setFullscreen((mSystemUiVisibility & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0);
-            }
+            updateLumaIslandFullscreen();
         }
         mLightBarController.onSystemUiVisibilityChanged(fullscreenStackVis, dockedStackVis,
                 mask, fullscreenStackBounds, dockedStackBounds, sbModeChanged, mStatusBarMode,
                 navbarColorManagedByIme);
+    }
+
+    /** FLAG_FULLSCREEN windows do not set the visibility flag, they only arrive as top app. */
+    private void updateLumaIslandFullscreen() {
+        if (mLumaIsland == null) return;
+        mLumaIsland.setFullscreen(mTopHidesStatusBar
+                || (mSystemUiVisibility & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0);
     }
 
     protected final int getSystemUiVisibility() {
@@ -5593,6 +5605,7 @@ public class StatusBar extends SystemUI implements DemoMode,
     @Override
     public void setTopAppHidesStatusBar(boolean topAppHidesStatusBar) {
         mTopHidesStatusBar = topAppHidesStatusBar;
+        updateLumaIslandFullscreen();
         if (!topAppHidesStatusBar && mWereIconsJustHidden) {
             // Immediately update the icon hidden state, since that should only apply if we're
             // staying fullscreen.

@@ -29,6 +29,7 @@ import android.view.WindowManager.LayoutParams;
 
 import com.android.systemui.Dependency;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.statusbar.policy.KeyguardMonitor;
 
 
@@ -53,6 +54,12 @@ public class SystemUIDialog extends AlertDialog {
         getWindow().setAttributes(attrs);
 
         registerDismissListener(this);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        IosDialogGlass.apply(getWindow());
     }
 
     public void setShowForAllUsers(boolean show) {

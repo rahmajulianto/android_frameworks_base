@@ -35,6 +35,7 @@ import android.widget.Switch;
 
 import com.android.systemui.Dependency;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 import static android.provider.Settings.System.SCREENRECORD_AUDIO_SOURCE;
 import static android.provider.Settings.System.SCREENRECORD_VIDEO_BITRATE;
@@ -63,6 +64,9 @@ public class ScreenRecordDialog extends Activity {
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         w.setGravity(Gravity.TOP);
         setContentView(R.layout.screen_record_dialog);
+        IosDialogGlass.apply(w);
+        IosDialogGlass.styleButton(findViewById(R.id.button_cancel), false);
+        IosDialogGlass.styleButton(findViewById(R.id.button_start), true);
         ((Button) findViewById(R.id.button_cancel)).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {

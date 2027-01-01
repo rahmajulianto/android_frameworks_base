@@ -34,6 +34,7 @@ import android.util.EventLog;
 import android.util.Log;
 import android.widget.CheckBox;
 import android.widget.TextView;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 public class SlicePermissionActivity extends Activity implements OnClickListener,
         OnDismissListener {
@@ -79,6 +80,7 @@ public class SlicePermissionActivity extends Activity implements OnClickListener
                     .setOnDismissListener(this)
                     .create();
             dialog.getWindow().addSystemFlags(SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS);
+            IosDialogGlass.apply(dialog);
             dialog.show();
             TextView t1 = dialog.getWindow().getDecorView().findViewById(R.id.text1);
             t1.setText(getString(R.string.slice_permission_text_1, app2));

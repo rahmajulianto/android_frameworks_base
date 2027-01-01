@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:gravity="center_horizontal"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/global_actions_glass"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:stateListAnimator="@animator/ios_glass_press">
+
+        <ImageView
+            android:id="@*android:id/icon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:scaleType="centerInside"
+            android:tint="@color/nad58_power_text" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@*android:id/message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="2"
+        android:paddingEnd="2dp"
+        android:paddingStart="2dp"
+        android:textColor="@color/nad58_power_text"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@*android:id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:textColor="@color/nad58_power_text"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</LinearLayout>

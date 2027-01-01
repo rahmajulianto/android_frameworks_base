@@ -24,9 +24,11 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosGlassCard;
 
 /**
  * Grid-based implementation of the button layout created by the global actions dialog.
@@ -42,7 +44,8 @@ public class GlobalActionsColumnLayout extends GlobalActionsLayout {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
 
-        post(() -> updateSnap());
+        // In portrait the menu stays in the middle of the screen.
+        if (getCurrentRotation() != ROTATION_NONE) post(() -> updateSnap());
     }
 
     @Override
@@ -66,6 +69,18 @@ public class GlobalActionsColumnLayout extends GlobalActionsLayout {
     public void onUpdateList() {
         super.onUpdateList();
         updateChildOrdering();
+        addGlass(getListView());
+        addGlass(getSeparatedView());
+    }
+
+    private void addGlass(ViewGroup items) {
+        for (int i = 0; i < items.getChildCount(); i++) {
+            View surface = items.getChildAt(i).findViewById(R.id.global_actions_glass);
+            if (surface != null) {
+                surface.setBackground(
+                        new IosGlassCard(getContext(), 32f, IosGlassCard.FILM_ON_DIM));
+            }
+        }
     }
 
     private void updateChildOrdering() {

@@ -30,6 +30,7 @@ import android.util.Log;
 import com.android.internal.app.AlertActivity;
 import com.android.internal.app.AlertController;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 /**
  * If the attached USB accessory has a URL associated with it, and that URL is valid,
@@ -79,6 +80,7 @@ public class UsbAccessoryUriActivity extends AlertActivity
         ap.mNegativeButtonListener = this;
 
         setupAlert();
+        IosDialogGlass.apply(getWindow());
     }
 
     public void onClick(DialogInterface dialog, int which) {

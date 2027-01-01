@@ -141,5 +141,12 @@
 
     <!-- Global Actions Menu -->
     <item type="id" name="global_actions_view" />
+
+    <!-- Compositor glass behind a dialog card -->
+    <item type="id" name="ios_window_glass" />
+
+    <!-- Running springs of a control while the Control Center grid is edited -->
+    <item type="id" name="ios_cc_spring_x" />
+    <item type="id" name="ios_cc_spring_y" />
 </resources>
 

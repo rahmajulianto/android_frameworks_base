@@ -23,9 +23,9 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import com.android.internal.annotations.VisibleForTesting;
-import com.android.systemui.HardwareBgDrawable;
 import com.android.systemui.MultiListLayout;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosGlassCard;
 import com.android.systemui.util.leak.RotationUtils;
 
 import java.util.Locale;
@@ -42,16 +42,12 @@ public abstract class GlobalActionsLayout extends MultiListLayout {
     }
 
     private void setBackgrounds() {
-        int gridBackgroundColor = getResources().getColor(
-                R.color.global_actions_grid_background, null);
-        int separatedBackgroundColor = getResources().getColor(
-                R.color.global_actions_separated_background, null);
-        HardwareBgDrawable listBackground  = new HardwareBgDrawable(true, true, getContext());
-        HardwareBgDrawable separatedBackground = new HardwareBgDrawable(true, true, getContext());
-        listBackground.setTint(gridBackgroundColor);
-        separatedBackground.setTint(separatedBackgroundColor);
-        getListView().setBackground(listBackground);
-        getSeparatedView().setBackground(separatedBackground);
+        // A column has a glass surface for every item, see GlobalActionsColumnLayout.
+        if (this instanceof GlobalActionsColumnLayout) return;
+        getListView().setBackground(
+                new IosGlassCard(getContext(), 30f, IosGlassCard.FILM_DARK));
+        getSeparatedView().setBackground(
+                new IosGlassCard(getContext(), 30f, IosGlassCard.FILM_DARK));
     }
 
     @Override

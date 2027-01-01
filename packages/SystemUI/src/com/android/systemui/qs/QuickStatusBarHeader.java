@@ -253,12 +253,12 @@ public class QuickStatusBarHeader extends RelativeLayout implements
         }
         android.widget.ImageButton ncClearBtn = findViewById(R.id.ios_nc_clear_btn);
         if (ncClearBtn != null) {
-            com.android.systemui.qs.ios.IosLiquidGlassDrawable cbg =
-                    new com.android.systemui.qs.ios.IosLiquidGlassDrawable(
-                            mContext, com.android.systemui.qs.ios.IosLiquidGlassDrawable.MODE_LIVE_SCREEN,
-                            22f, true, 0x28FFFFFF);
-            cbg.attachHost(ncClearBtn);
-            ncClearBtn.setBackground(cbg);
+            // Flat grey disc without a ring, as in the reference.
+            android.graphics.drawable.GradientDrawable disc =
+                    new android.graphics.drawable.GradientDrawable();
+            disc.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            disc.setColor(0x38FFFFFF);
+            ncClearBtn.setBackground(disc);
             ncClearBtn.setImageDrawable(new android.graphics.drawable.Drawable() {
                 private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                 @Override public void draw(android.graphics.Canvas c) {
@@ -267,7 +267,8 @@ public class QuickStatusBarHeader extends RelativeLayout implements
                     p.setStyle(android.graphics.Paint.Style.STROKE);
                     p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
                     p.setStrokeWidth(1.9f * d);
-                    boolean light = com.android.systemui.qs.ios.IosLiquidGlassEngine.get(mContext).useLightGlassStyle(true);
+                    boolean light = com.android.systemui.qs.ios.IosLiquidGlassEngine.get(getContext())
+                            .useLightGlassStyle(false);
                     p.setColor(light ? 0xEB1C1C1E : 0xEBFFFFFF);
                     android.widget.TextView t = findViewById(R.id.ios_nc_title);
                     if (t != null) {
@@ -524,7 +525,7 @@ public class QuickStatusBarHeader extends RelativeLayout implements
 
         boolean iosLand = mContext.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        int iosNcH = sbHeight + Math.round((iosLand ? 104f : 216f) * mContext.getResources().getDisplayMetrics().density);
+        int iosNcH = sbHeight + Math.round((iosLand ? 104f : 276f) * mContext.getResources().getDisplayMetrics().density);
         setMinimumHeight(iosNcH);
     }
 

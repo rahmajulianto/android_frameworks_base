@@ -15,6 +15,9 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
 
 public class IosVerticalSlider extends View {
 
@@ -36,6 +39,7 @@ public class IosVerticalSlider extends View {
     private final IosLiquidGlassDrawable mGlassBg;
     private boolean mLastLight = false;
     private final Drawable mIconDrawable;
+    private final float mIconScale;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     private int mIconColorOverWhite = 0xFF1C1C1E;
@@ -43,10 +47,18 @@ public class IosVerticalSlider extends View {
     private float mProgress = 0.5f;
     private float mVisualProgress = 0.5f;
     private ValueAnimator mSnapAnim;
+    private final SpringAnimation mWidthSpring = new SpringAnimation(this, DynamicAnimation.SCALE_X)
+            .setSpring(new SpringForce(1f).setDampingRatio(0.6f).setStiffness(250f));
+    private final SpringAnimation mHeightSpring = new SpringAnimation(this, DynamicAnimation.SCALE_Y)
+            .setSpring(new SpringForce(1f).setDampingRatio(0.7f).setStiffness(250f));
     private boolean mDragging = false;
     private boolean mLongPressed = false;
     private boolean mEditMode = false;
     private float mDownY;
+    private float mLastAt;
+    /** Tilt of the surface of the filling; it swings after the finger. */
+    private float mWave;
+    private final Path mFillPath = new Path();
     private float mDownProgress;
     private boolean mMoved;
     private OnChangeListener mListener;
@@ -72,6 +84,7 @@ public class IosVerticalSlider extends View {
         mFillPaint.setStyle(Paint.Style.FILL);
         mFillPaint.setColor(0xF8FFFFFF);
 
+        mIconScale = iconResId == com.android.systemui.R.drawable.ic_ios_cc_brightness ? 0.34f : 0.55f;
         Drawable d = ctx.getDrawable(iconResId);
         mIconDrawable = d != null ? d.mutate() : null;
 
@@ -167,29 +180,37 @@ public class IosVerticalSlider extends View {
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         if (mEditMode) return false;
+        mGlassBg.setHotspot(ev.getX(), ev.getY());
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 if (mSnapAnim != null) mSnapAnim.cancel();
-                mDownY = ev.getY();
+                mDownY = along(ev);
+                mLastAt = mDownY;
                 mDownProgress = mProgress;
                 mMoved = false;
                 mLongPressed = false;
                 mHandler.removeCallbacks(mLongPressRunnable);
                 mHandler.postDelayed(mLongPressRunnable, 420);
                 mGlassBg.setPressedState(true);
-                animate().scaleX(1.035f).scaleY(1.015f).setDuration(100).start();
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    mWidthSpring.animateToFinalPosition(1.035f);
+                    mHeightSpring.animateToFinalPosition(1.015f);
+                }
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (mLongPressed) return true;
-                float dy = mDownY - ev.getY();
+                float dy = mDownY - along(ev);
                 if (Math.abs(dy) > 5f * mDensity) {
                     mMoved = true;
                     mDragging = true;
                     mHandler.removeCallbacks(mLongPressRunnable);
                 }
                 if (mDragging && getHeight() > 0) {
-                    float np = Math.max(0f, Math.min(1f, mDownProgress + dy / getHeight()));
+                    float np = Math.max(0f, Math.min(1f, mDownProgress + dy / Math.max(getWidth(), getHeight())));
+                    float limit = Math.min(getWidth(), getHeight()) * 0.16f;
+                    mWave = Math.max(-limit, Math.min(limit, mWave + (mLastAt - along(ev)) * 0.5f));
+                    mLastAt = along(ev);
                     mProgress = np;
                     mVisualProgress = np;
                     if (mListener != null) mListener.onProgressChanged(np, true);
@@ -201,11 +222,47 @@ public class IosVerticalSlider extends View {
                 mHandler.removeCallbacks(mLongPressRunnable);
                 mDragging = false;
                 mGlassBg.setPressedState(false);
-                animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+                mWidthSpring.animateToFinalPosition(1f);
+                mHeightSpring.animateToFinalPosition(1f);
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 return true;
         }
         return super.onTouchEvent(ev);
+    }
+
+    private boolean isHorizontal() { return getWidth() > getHeight() * 1.2f; }
+
+    /** Finger position along the slider; it falls while the value grows. */
+    private float along(MotionEvent ev) { return isHorizontal() ? -ev.getX() : ev.getY(); }
+
+    private void drawFill(Canvas canvas, int w, int h) {
+        boolean wide = isHorizontal();
+        float length = wide ? w : h, across = wide ? h : w;
+        float edge = length * mVisualProgress;
+        float wave = mWave * Math.min(1f, Math.min(mVisualProgress, 1f - mVisualProgress) * 8f);
+        // Drawn upright with the origin at the empty end, then turned for the horizontal form.
+        mFillPath.reset();
+        mFillPath.moveTo(0f, edge);
+        mFillPath.cubicTo(across * 0.3f, edge + wave, across * 0.7f, edge - wave, across, edge);
+        mFillPath.lineTo(across, 0f);
+        mFillPath.lineTo(0f, 0f);
+        mFillPath.close();
+        canvas.save();
+        if (wide) {
+            canvas.rotate(90f);
+            canvas.scale(1f, -1f);
+        } else {
+            canvas.translate(0f, h);
+            canvas.scale(1f, -1f);
+        }
+        canvas.drawPath(mFillPath, mFillPaint);
+        canvas.restore();
+        if (Math.abs(mWave) > 0.5f && ValueAnimator.areAnimatorsEnabled()) {
+            mWave *= mDragging ? 0.90f : -0.86f;
+            postInvalidateOnAnimation();
+        } else if (!mDragging) {
+            mWave = 0f;
+        }
     }
 
     @Override
@@ -224,15 +281,17 @@ public class IosVerticalSlider extends View {
         canvas.save();
         canvas.clipPath(mClipPath);
         if (mVisualProgress > 0.004f) {
-            canvas.drawRect(0, fillTop, w, h, mFillPaint);
+            drawFill(canvas, w, h);
         }
         canvas.restore();
 
         if (mIconDrawable != null) {
-            int iconSize = Math.round(Math.min(w * 0.44f, 34f * mDensity));
-            int cx = w / 2;
-            int cy = h - Math.round(w * 0.46f);
-            boolean overWhite = fillTop < (cy + iconSize * 0.12f);
+            int iconSize = Math.round(Math.min(Math.min(w, h) * mIconScale, 40f * mDensity));
+            boolean wide = isHorizontal();
+            int cx = wide ? h / 2 : w / 2;
+            int cy = wide ? h / 2 : h - Math.round(w * 0.5f);
+            boolean overWhite = wide ? w * mVisualProgress > cx + iconSize * 0.12f
+                    : fillTop < (cy + iconSize * 0.12f);
             int tint = overWhite ? mIconColorOverWhite : (light ? 0xE61C1C1E : mIconColorOverGlass);
             mIconDrawable.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
             mIconDrawable.setBounds(cx - iconSize / 2, cy - iconSize / 2,

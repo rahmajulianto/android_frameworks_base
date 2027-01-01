@@ -48,6 +48,7 @@ import com.android.settingslib.utils.ThreadUtils;
 import com.android.systemui.Dependency;
 import com.android.systemui.R;
 import com.android.systemui.SystemUIFactory;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.statusbar.phone.UnlockMethodCache;
 import com.android.systemui.util.InjectionInflationController;
 
@@ -353,6 +354,7 @@ public class KeyguardSecurityContainer extends FrameLayout implements KeyguardSe
         if (!(mContext instanceof Activity)) {
             mAlertDialog.getWindow().setType(WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG);
         }
+        IosDialogGlass.apply(mAlertDialog);
         mAlertDialog.show();
     }
 

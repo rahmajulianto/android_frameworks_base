@@ -22,6 +22,8 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.view.View;
 import android.os.PowerManager;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -74,9 +76,18 @@ public class GlobalActionsImpl implements GlobalActions, CommandQueue.Callbacks 
         }
     }
 
+    /** Same rule as the power key: the user can turn the menu off on a secure lock screen. */
+    public static boolean isBlockedByKeyguard(Context context) {
+        KeyguardMonitor keyguard = Dependency.get(KeyguardMonitor.class);
+        return keyguard.isShowing() && !keyguard.isOccluded() && keyguard.isSecure()
+                && Settings.Secure.getIntForUser(context.getContentResolver(),
+                        Settings.Secure.SECURED_LOCK_POWER_MENU, 1,
+                        UserHandle.USER_CURRENT) == 0;
+    }
+
     @Override
     public void showGlobalActions(GlobalActionsManager manager) {
-        if (mDisabled) return;
+        if (mDisabled || isBlockedByKeyguard(mContext)) return;
         if (mGlobalActions == null) {
             mGlobalActions = new GlobalActionsDialog(mContext, manager);
         }

@@ -98,7 +98,8 @@ public abstract class ExpandableOutlineView extends ExpandableView {
                     outline.setConvexPath(clipPath);
                 }
             }
-            outline.setAlpha(mOutlineAlpha);
+            // Cards are clear glass: a shadow would show through them as a dark frame.
+            outline.setAlpha(0f);
         }
     };
 

@@ -194,10 +194,64 @@ public class StatusBarWifiView extends FrameLayout implements DarkReceiver,
         }
     }
 
+    private android.graphics.drawable.Drawable wifiIcon(int id) {
+        int[][] icons = com.android.systemui.statusbar.policy.WifiIcons.QS_WIFI_SIGNAL_STRENGTH;
+        for (int net = 0; net < icons.length; net++) {
+            for (int level = 0; level < icons[net].length; level++) {
+                if (id == icons[net][level]) return new WifiBands(level, net == 0);
+            }
+        }
+        return id == 0 ? null : mContext.getDrawable(id);
+    }
+
+    public static final class WifiBands extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint ink = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final boolean offline;
+        private final int bands;
+        private int color = 0xffffffff, alpha = 255;
+
+        public WifiBands(int level, boolean offline) {
+            this.offline = offline;
+            bands = Math.max(0, Math.min(3, Math.round(level * 0.75f)));
+            ink.setStyle(android.graphics.Paint.Style.STROKE);
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            Rect b = getBounds();
+            float scale = Math.min(b.width() / 21.5f, b.height() / 15.5f);
+            canvas.save();
+            canvas.translate(b.exactCenterX(), b.exactCenterY() + 7f * scale);
+            canvas.scale(scale, scale);
+            int full = android.graphics.Color.alpha(color) * alpha / 255;
+            ink.setColor(color);
+            for (int i = 0; i < 3; i++) {
+                float r = i == 0 ? 4.35f : i == 1 ? 7.25f : 12.05f;
+                ink.setAlpha(i < bands ? full : full / 4);
+                ink.setStyle(i == 0 ? android.graphics.Paint.Style.FILL : android.graphics.Paint.Style.STROKE);
+                ink.setStrokeWidth(2.85f);
+                canvas.drawArc(-r, -r, r, r, -134, 88, i == 0, ink);
+            }
+            if (offline) {
+                ink.setAlpha(full);
+                ink.setStrokeWidth(1.8f);
+                canvas.drawLine(8, -8, 8, -3, ink);
+                canvas.drawPoint(8, -1, ink);
+            }
+            canvas.restore();
+        }
+        @Override public void setTintList(ColorStateList tint) {
+            color = tint == null ? 0xffffffff : tint.getDefaultColor();
+            invalidateSelf();
+        }
+        @Override public void setAlpha(int value) { alpha = value; invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { ink.setColorFilter(f); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private boolean updateState(WifiIconState state) {
         setContentDescription(state.contentDescription);
         if (mState.resId != state.resId && state.resId >= 0) {
-            mWifiIcon.setImageDrawable(mContext.getDrawable(state.resId));
+            mWifiIcon.setImageDrawable(wifiIcon(state.resId));
         }
 
         mIn.setVisibility(state.activityIn ? View.VISIBLE : View.GONE);
@@ -222,7 +276,7 @@ public class StatusBarWifiView extends FrameLayout implements DarkReceiver,
     private void initViewState() {
         setContentDescription(mState.contentDescription);
         if (mState.resId >= 0) {
-            mWifiIcon.setImageDrawable(mContext.getDrawable(mState.resId));
+            mWifiIcon.setImageDrawable(wifiIcon(mState.resId));
         }
 
         mIn.setVisibility(mState.activityIn ? View.VISIBLE : View.GONE);

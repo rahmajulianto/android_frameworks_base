@@ -22,6 +22,7 @@ import android.content.res.Resources;
 import android.util.MathUtils;
 import android.view.CrossWindowBlurListeners;
 import android.view.SurfaceControl;
+import android.view.View;
 import android.view.ViewRootImpl;
 
 /**
@@ -34,6 +35,7 @@ public class BlurUtils {
     private final int mMaxBlurRadius;
     private final int mDefaultBlurRadius;
     private final SurfaceControl.Transaction mTransaction = new SurfaceControl.Transaction();
+    private volatile int mRegionRequest;
     private int mLastAppliedBlur = 0;
 
     public BlurUtils(Context context) {
@@ -101,6 +103,15 @@ public class BlurUtils {
         } catch (Throwable ignored) {}
     }
 
+    public static float[] region(View view, float cornerPx) {
+        int[] pos = new int[2];
+        view.getLocationInWindow(pos);
+        float radius = Math.round(18f * view.getResources().getDisplayMetrics().density);
+        return new float[] {radius, view.getAlpha(), pos[0], pos[1],
+                pos[0] + view.getWidth(), pos[1] + view.getHeight(),
+                cornerPx, cornerPx, cornerPx, cornerPx};
+    }
+
     public void applyBlurRegions(ViewRootImpl viewRootImpl, float[][] regions) {
         if (viewRootImpl == null) {
             return;
@@ -110,6 +121,23 @@ public class BlurUtils {
             return;
         }
         float[][] effective = supportsBlursOnWindows() ? regions : null;
+        final int request = ++mRegionRequest;
+        if (effective != null && viewRootImpl.getView() != null
+                && viewRootImpl.getView().isHardwareAccelerated()) {
+            // Apply together with the frame that draws the same edge, or the blur runs ahead.
+            viewRootImpl.registerRtFrameCallback(frame -> {
+                if (request != mRegionRequest || !sc.isValid()) return;
+                SurfaceControl.Transaction t = new SurfaceControl.Transaction();
+                t.setBlurRegions(sc, effective);
+                if (viewRootImpl.mSurface.isValid()) {
+                    t.deferTransactionUntilSurface(sc, viewRootImpl.mSurface, frame);
+                }
+                t.apply();
+                t.close();
+            });
+            viewRootImpl.getView().invalidate();
+            return;
+        }
         try {
             mTransaction.setBlurRegions(sc, effective);
             mTransaction.apply();
@@ -129,6 +157,7 @@ public class BlurUtils {
         mLastAppliedBlur = 0;
         try {
             mTransaction.setBackgroundBlurRadius(sc, 0);
+            mRegionRequest++;
             mTransaction.setBlurRegions(sc, null);
             mTransaction.apply();
         } catch (Throwable ignored) {}

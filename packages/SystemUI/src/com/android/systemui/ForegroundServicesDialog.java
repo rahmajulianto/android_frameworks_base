@@ -41,6 +41,7 @@ import com.android.internal.app.AlertActivity;
 import com.android.internal.app.AlertController;
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto;
+import com.android.systemui.qs.ios.IosDialogGlass;
 
 import java.util.ArrayList;
 
@@ -101,6 +102,7 @@ public final class ForegroundServicesDialog extends AlertActivity implements
         }
 
         setupAlert();
+        IosDialogGlass.apply(getWindow());
     }
 
     @Override

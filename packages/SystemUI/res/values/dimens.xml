@@ -390,14 +390,14 @@
 
     <dimen name="volume_dialog_panel_transparent_padding_left_right">8dp</dimen>
     <dimen name="volume_dialog_panel_transparent_padding">20dp</dimen>
-    <dimen name="volume_dialog_panel_width">56dp</dimen>
+    <dimen name="volume_dialog_panel_width">48dp</dimen>
     <dimen name="volume_dialog_slider_height">185dp</dimen>
     <dimen name="volume_dialog_icon_padding">13dp</dimen>
     <dimen name="volume_dialog_tap_target_size">@dimen/volume_dialog_panel_width</dimen>
     <dimen name="volume_dialog_media_width">170dp</dimen>
     <dimen name="volume_dialog_spacer">4dp</dimen>
     <dimen name="volume_dialog_button_height">45dp</dimen>
-    <dimen name="volume_dialog_row_icon_size">24dp</dimen>
+    <dimen name="volume_dialog_row_icon_size">20dp</dimen>
     <dimen name="volume_dialog_row_spacer">@dimen/volume_dialog_spacer</dimen>
     <dimen name="volume_dialog_elevation">4dp</dimen>
 
@@ -938,6 +938,9 @@
 
     <!-- Distance from the top of screen in pixels, to position the power menu near the button. -->
     <dimen name="global_actions_top_padding">330px</dimen>
+
+    <!-- Space between the cancel button of the power menu and its label -->
+    <dimen name="global_actions_cancel_label_margin">14dp</dimen>
 
     <!-- Global actions grid layout -->
     <dimen name="global_actions_grid_side_margin">4dp</dimen>

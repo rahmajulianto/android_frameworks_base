@@ -164,15 +164,9 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
         } else {
             mMobileGroup.setVisibility(View.VISIBLE);
         }
-        IosSignalDrawable.updateGlobalSubState(mState.subId, mState.strengthId, mState.visible);
-        mMobileDrawable.setSubId(mState.subId);
-        if (mState.strengthId > 0 && !IosSignalDrawable.isSecondarySlot(mState.subId)) {
-            mMobile.setVisibility(View.VISIBLE);
-            mMobileDrawable.setLevel(mState.strengthId);
-            mMobileDrawable.refreshDualMode();
-        } else {
-            mMobile.setVisibility(View.GONE);
-        }
+        mMobileDrawable.setSecondStrength(mState.secondStrength);
+        mMobileDrawable.setLevel(mState.strengthId);
+        mMobile.setVisibility(mState.strengthId > 0 ? View.VISIBLE : View.GONE);
         boolean showRoamingSpace = false;
         if (mState.typeId > 0) {
             if (mOldStyleType) {
@@ -234,15 +228,9 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
             mMobileGroup.setVisibility(state.visible ? View.VISIBLE : View.GONE);
             needsLayout = true;
         }
-        IosSignalDrawable.updateGlobalSubState(state.subId, state.strengthId, state.visible);
-        mMobileDrawable.setSubId(state.subId);
-        if (state.strengthId > 0 && !IosSignalDrawable.isSecondarySlot(state.subId)) {
-            mMobileDrawable.setLevel(state.strengthId);
-            mMobileDrawable.refreshDualMode();
-            mMobile.setVisibility(View.VISIBLE);
-        } else {
-            mMobile.setVisibility(View.GONE);
-        }
+        mMobileDrawable.setSecondStrength(state.secondStrength);
+        mMobileDrawable.setLevel(state.strengthId);
+        mMobile.setVisibility(state.strengthId > 0 ? View.VISIBLE : View.GONE);
         boolean showRoamingSpace = false;
         if (mState.typeId != state.typeId || mState.subId != state.subId || mOldStyleType != oldStyleType) {
             needsLayout |= state.typeId == 0 || mState.typeId == 0;
@@ -419,7 +407,7 @@ public class StatusBarMobileView extends FrameLayout implements DarkReceiver,
     private void showNewStyle(MobileIconState state) {
         String label = resolveIosTypeLabel(state.typeId);
         mMobileTypeSmall.setVisibility(View.GONE);
-        if (label != null && mMobileTypeText != null && !IosSignalDrawable.isSecondarySlot(state.subId)) {
+        if (label != null && mMobileTypeText != null) {
             mMobileType.setVisibility(View.GONE);
             mMobileTypeText.setText(label);
             mMobileTypeText.setContentDescription(state.typeContentDescription);

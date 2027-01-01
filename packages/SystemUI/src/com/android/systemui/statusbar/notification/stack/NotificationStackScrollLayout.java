@@ -1101,7 +1101,9 @@ public class NotificationStackScrollLayout extends ViewGroup implements ScrollAd
         // and white AOD separator.
         float colorInterpolation = MathUtils.smoothStep(0.4f /* start */, 1f /* end */,
                 mLinearHideAmount);
-        int color = ColorUtils.blendARGB(mBgColor, Color.WHITE, colorInterpolation);
+        // Every card is its own piece of glass, so there is no plate behind them. Only the white
+        // separator of the always-on display remains.
+        int color = ColorUtils.blendARGB(mBgColor & 0x00FFFFFF, Color.WHITE, colorInterpolation);
 
         if (mCachedBackgroundColor != color) {
             mCachedBackgroundColor = color;

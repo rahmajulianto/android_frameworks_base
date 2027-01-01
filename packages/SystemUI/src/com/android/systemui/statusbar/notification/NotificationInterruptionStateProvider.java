@@ -37,6 +37,7 @@ import android.util.Log;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.Dependency;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
+import com.android.systemui.qs.ios.LumaDynamicIslandController;
 import com.android.systemui.statusbar.NotificationPresenter;
 import com.android.systemui.statusbar.StatusBarState;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
@@ -330,6 +331,11 @@ public class NotificationInterruptionStateProvider {
     }
 
     private boolean shouldHeadsUpWhenAwake(NotificationEntry entry) {
+        LumaDynamicIslandController island = LumaDynamicIslandController.current();
+        if (island != null && island.suppressesHeadsUp(entry)) {
+            return false;
+        }
+
         if (mStatusBarStateController.getState() != StatusBarState.KEYGUARD
                 && entry.rowExists() && entry.getRow().blockHeadsUp()) {
             return false;

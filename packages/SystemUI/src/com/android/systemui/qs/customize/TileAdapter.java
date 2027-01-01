@@ -48,6 +48,7 @@ import com.android.systemui.qs.customize.TileAdapter.Holder;
 import com.android.systemui.qs.customize.TileQueryHelper.TileInfo;
 import com.android.systemui.qs.customize.TileQueryHelper.TileStateListener;
 import com.android.systemui.qs.external.CustomTile;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.qs.tileimpl.QSIconViewImpl;
 import com.android.systemui.statusbar.phone.SystemUIDialog;
 
@@ -385,6 +386,7 @@ public class TileAdapter extends RecyclerView.Adapter<Holder> implements TileSta
                 .create();
         SystemUIDialog.setShowForAllUsers(dialog, true);
         SystemUIDialog.applyFlags(dialog);
+        IosDialogGlass.apply(dialog);
         dialog.show();
     }
 

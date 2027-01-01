@@ -41,6 +41,7 @@ import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
 import com.android.systemui.Dependency;
 import com.android.systemui.qs.QSPanel;
 import com.android.systemui.R;
+import com.android.systemui.qs.ios.IosDialogGlass;
 import com.android.systemui.tuner.TunerService;
 import com.android.systemui.tuner.TunerService.Tunable;
 
@@ -72,6 +73,7 @@ public class BrightnessDialog extends Activity implements Tunable {
         View mBrightnessView = LayoutInflater.from(this).inflate(
                 R.layout.quick_settings_brightness_dialog, null);
         setContentView(mBrightnessView);
+        IosDialogGlass.apply(window);
 
         mAdaptiveBrightness = findViewById(R.id.brightness_icon);
         final ToggleSliderView slider = findViewById(R.id.brightness_slider);

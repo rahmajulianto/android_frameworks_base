@@ -19,6 +19,9 @@ package com.android.systemui.statusbar.notification.row;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.drawable.Drawable;
@@ -38,6 +41,19 @@ import com.android.systemui.statusbar.notification.ActivityLaunchAnimator;
  * A view that can be used for both the dimmed and normal background of an notification.
  */
 public class NotificationBackgroundView extends View {
+    /** Visible card inside a row, in dp. Also used for the compositor blur behind the cards. */
+    public static final float IOS_CARD_CORNER_DP = 28.5f;
+    public static final float IOS_CARD_INSET_X_DP = 1.5f;
+    public static final float IOS_CARD_INSET_Y_DP = 3.5f;
+
+    /** Distance between the edges of stacked cards, and how much narrower each one is. */
+    public static final float STACK_LAYER_DP = 8.7f;
+    private static final float STACK_INSET_DP = 14f;
+
+    private final Paint mStackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mStackClip = new Path();
+    private float mStackPeek;
+    private int mStackLayers;
 
     private final boolean mDontModifyCorners;
     private Drawable mBackground;
@@ -64,7 +80,8 @@ public class NotificationBackgroundView extends View {
         super(context, attrs);
         mDontModifyCorners = getResources().getBoolean(
                 R.bool.config_clipNotificationsToOutline);
-        mIosGlassDrawable = new IosLiquidGlassDrawable(context, IosLiquidGlassDrawable.MODE_WALLPAPER, 26f, false, 0x2E121620);
+        mIosGlassDrawable = new IosLiquidGlassDrawable(context, IosLiquidGlassDrawable.MODE_WALLPAPER, IOS_CARD_CORNER_DP, false, 0x2E121620);
+        mIosGlassDrawable.setOpticalOverrides(0.016f, -1f);
         mIosGlassDrawable.attachHost(this);
     }
 
@@ -107,11 +124,17 @@ public class NotificationBackgroundView extends View {
                 }
             }
             if (mIosGlassDrawable != null) {
-                int vInset = Math.round(2.5f * getResources().getDisplayMetrics().density);
+                float density = getResources().getDisplayMetrics().density;
+                int vInset = Math.round(IOS_CARD_INSET_Y_DP * density);
+                int hInset = mExpandAnimationRunning ? 0 : Math.round(IOS_CARD_INSET_X_DP * density);
                 int cTop = top + (bottom - top > vInset * 4 ? vInset : 0);
                 int cBot = bottom - (bottom - top > vInset * 4 ? vInset : 0);
+                if (mStackLayers > 0 && mStackPeek > 0.5f && !mExpandAnimationRunning) {
+                    cBot = Math.max(cTop, Math.round(cBot - mStackPeek));
+                    drawStackEdges(canvas, left + hInset, cTop, right - hInset, cBot);
+                }
                 mIosGlassDrawable.setAlpha(mDrawableAlpha);
-                mIosGlassDrawable.setBounds(left, cTop, right, cBot);
+                mIosGlassDrawable.setBounds(left + hInset, cTop, right - hInset, cBot);
                 mIosGlassDrawable.draw(canvas);
             } else {
                 drawable.setBounds(left, top, right, bottom);
@@ -317,6 +340,42 @@ public class NotificationBackgroundView extends View {
             setDrawableAlpha(mDrawableAlpha);
         }
         invalidate();
+    }
+
+    /** Shows the lower edges of {@code layers} cards in the last {@code peek} px of this view. */
+    public void setStackEdges(float peek, int layers) {
+        if (mStackPeek == peek && mStackLayers == layers) return;
+        mStackPeek = peek;
+        mStackLayers = layers;
+        invalidate();
+    }
+
+    private void drawStackEdges(Canvas canvas, int left, int top, int right, int bottom) {
+        float density = getResources().getDisplayMetrics().density;
+        float corner = IOS_CARD_CORNER_DP * density;
+        float strength = Math.min(1f, mStackPeek / (STACK_LAYER_DP * density)) * mDrawableAlpha;
+        mStackPaint.setStrokeWidth(Math.max(1f, 0.78f * density));
+        mStackClip.rewind();
+        mStackClip.addRoundRect(left, top, right, bottom, corner, corner, Path.Direction.CW);
+        int save = canvas.save();
+        // Only the lower edges may show, never a line above the front card.
+        canvas.clipRect(left, bottom - corner, right, bottom + mStackPeek + density);
+        for (int i = 1; i <= mStackLayers; i++) {
+            float inset = STACK_INSET_DP * density * i;
+            float edge = bottom + mStackPeek * i / mStackLayers;
+            canvas.clipOutPath(mStackClip);
+            mStackClip.rewind();
+            mStackClip.addRoundRect(left + inset, Math.min(top, edge - 2f * corner), right - inset,
+                    edge, corner, corner, Path.Direction.CW);
+            mStackPaint.setStyle(Paint.Style.FILL);
+            mStackPaint.setColor(Color.argb(Math.round(strength * 0.05f), 255, 255, 255));
+            canvas.drawPath(mStackClip, mStackPaint);
+            mStackPaint.setStyle(Paint.Style.STROKE);
+            mStackPaint.setColor(Color.argb(Math.round(strength * (i == 1 ? 0.30f : 0.20f)),
+                    255, 255, 255));
+            canvas.drawPath(mStackClip, mStackPaint);
+        }
+        canvas.restoreToCount(save);
     }
 
     public void setPressedAllowed(boolean allowed) {
