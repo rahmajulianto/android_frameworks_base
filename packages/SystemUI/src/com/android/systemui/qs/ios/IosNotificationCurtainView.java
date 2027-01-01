@@ -307,6 +307,8 @@ public class IosNotificationCurtainView extends FrameLayout {
         mCompactClock.refreshTime();
     }
 
+    public float getReveal() { return mReveal; }
+
     public void setReveal(float p) {
         mReveal = p;
         applyReveal();

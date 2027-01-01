@@ -113,6 +113,10 @@ public class BlurUtils {
     }
 
     public void applyBlurRegions(ViewRootImpl viewRootImpl, float[][] regions) {
+        applyBlurRegions(viewRootImpl, regions, true);
+    }
+
+    public void applyBlurRegions(ViewRootImpl viewRootImpl, float[][] regions, boolean requestRedraw) {
         if (viewRootImpl == null) {
             return;
         }
@@ -121,23 +125,9 @@ public class BlurUtils {
             return;
         }
         float[][] effective = supportsBlursOnWindows() ? regions : null;
-        final int request = ++mRegionRequest;
-        if (effective != null && viewRootImpl.getView() != null
-                && viewRootImpl.getView().isHardwareAccelerated()) {
-            // Apply together with the frame that draws the same edge, or the blur runs ahead.
-            viewRootImpl.registerRtFrameCallback(frame -> {
-                if (request != mRegionRequest || !sc.isValid()) return;
-                SurfaceControl.Transaction t = new SurfaceControl.Transaction();
-                t.setBlurRegions(sc, effective);
-                if (viewRootImpl.mSurface.isValid()) {
-                    t.deferTransactionUntilSurface(sc, viewRootImpl.mSurface, frame);
-                }
-                t.apply();
-                t.close();
-            });
-            viewRootImpl.getView().invalidate();
-            return;
-        }
+        ++mRegionRequest;
+        // Apply directly on the reusable async Transaction (matching applyBlur and AOSP BlurUtils)
+        // to avoid BufferLayer deferTransactionUntilSurface barriers stalling RenderThread dequeueBuffer.
         try {
             mTransaction.setBlurRegions(sc, effective);
             mTransaction.apply();

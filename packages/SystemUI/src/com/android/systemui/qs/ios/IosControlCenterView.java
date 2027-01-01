@@ -314,19 +314,25 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
 
     /** Control Center is one sheet of glass that follows the finger, like Notification Center. */
     private void updateGlassRegions() {
+        updateGlassRegions(false);
+    }
+
+    private void updateGlassRegions(boolean fromDraw) {
         if (!isAttachedToWindow()) return;
         boolean glass = mBackdropBlurAlpha > 0f && getVisibility() == VISIBLE && getHeight() > 0
                 && mGlassEngine.isNativeLiveBlurEnabled();
         if (!glass) {
-            NotificationShadeDepthController.get(mCtx).setGlassRegions(this, null);
+            NotificationShadeDepthController.get(mCtx).setGlassRegions(this, null, !fromDraw);
             return;
         }
         IosNotificationCurtainView.sheetRegion(mSheetRegion, this, mBackdropBlurAlpha);
         List<float[]> regions = new ArrayList<>();
         regions.add(mSheetRegion.clone());
-        if (mOverlays.getVisibility() == VISIBLE) mOverlays.addGlass(regions, mSheetRegion[0]);
-        else addControlGlass(regions);
-        NotificationShadeDepthController.get(mCtx).setGlassRegions(this, regions);
+        if (mBackdropBlurAlpha >= 0.995f) {
+            if (mOverlays.getVisibility() == VISIBLE) mOverlays.addGlass(regions, mSheetRegion[0]);
+            else addControlGlass(regions);
+        }
+        NotificationShadeDepthController.get(mCtx).setGlassRegions(this, regions, !fromDraw);
     }
 
     /** Each control is a lens of its own on the sheet; small buttons inside a box are not. */
@@ -399,16 +405,13 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
         if (w <= 0 || h <= 0) return;
         float p = mBackdropBlurAlpha;
         if (p <= 0f) return;
-        updateGlassRegions();
+        updateGlassRegions(true);
         if (p >= 0.999f) {
             mGlassEngine.drawBackdrop(canvas, w, h, 1f);
             return;
         }
         IosNotificationCurtainView.sheetPath(mSheetPath, this, p);
-        int save = canvas.save();
-        canvas.clipPath(mSheetPath);
-        mGlassEngine.drawBackdrop(canvas, w, h, 1f);
-        canvas.restoreToCount(save);
+        mGlassEngine.drawBackdropPath(canvas, mSheetPath, w, h, 1f);
         mSheetEdge.setStyle(android.graphics.Paint.Style.STROKE);
         mSheetEdge.setStrokeWidth(Math.max(1f, 0.7f * mDensity));
         mSheetEdge.setColor(0x4CFFFFFF);

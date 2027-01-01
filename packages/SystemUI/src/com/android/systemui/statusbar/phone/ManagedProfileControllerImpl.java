@@ -86,7 +86,7 @@ public class ManagedProfileControllerImpl implements ManagedProfileController {
             mProfiles.clear();
 
             for (UserInfo ui : mUserManager.getEnabledProfiles(user)) {
-                if (ui.isManagedProfile() && (ui.name == null || !ui.name.startsWith("MultiApp"))) {
+                if (ui.isManagedProfile()) {
                     mProfiles.add(ui);
                 }
             }

@@ -3079,7 +3079,7 @@ public class NotificationPanelView extends PanelView implements
         if (!open) {
             if (mGlassSent == null) return;
             mGlassSent = null;
-            NotificationShadeDepthController.get(getContext()).setGlassRegions(this, null);
+            NotificationShadeDepthController.get(getContext()).setGlassRegions(this, null, false);
             return;
         }
         mIosNcCurtain.getSheetRegion(mGlassNext);
@@ -3090,8 +3090,10 @@ public class NotificationPanelView extends PanelView implements
         mGlassSent = mGlassNext.clone();
         java.util.ArrayList<float[]> glass = new java.util.ArrayList<>();
         glass.add(mGlassSent);
-        addCardGlass(glass);
-        NotificationShadeDepthController.get(getContext()).setGlassRegions(this, glass);
+        if (mIosNcCurtain.getReveal() >= 0.995f) {
+            addCardGlass(glass);
+        }
+        NotificationShadeDepthController.get(getContext()).setGlassRegions(this, glass, false);
     }
 
     /** Every fully visible card bends what is behind its edge, like a control does. */

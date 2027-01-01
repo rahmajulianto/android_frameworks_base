@@ -69,12 +69,16 @@ public final class NotificationShadeDepthController {
     private float[][] mRegions;
 
     public void setGlassRegions(View owner, java.util.List<float[]> bounds) {
+        setGlassRegions(owner, bounds, true);
+    }
+
+    public void setGlassRegions(View owner, java.util.List<float[]> bounds, boolean requestRedraw) {
         float[][] regions = bounds == null || bounds.isEmpty() || !isNativeBlurActive()
                 ? null : bounds.toArray(new float[bounds.size()][]);
         if (regions == null && owner != mRegionOwner) return;
         if (owner == mRegionOwner && java.util.Arrays.deepEquals(regions, mRegions)) return;
         if (owner.getViewRootImpl() == null) return;
-        mBlurUtils.applyBlurRegions(owner.getViewRootImpl(), regions);
+        mBlurUtils.applyBlurRegions(owner.getViewRootImpl(), regions, requestRedraw);
         mRegionOwner = regions == null ? null : owner;
         mRegions = regions;
     }

@@ -112,7 +112,7 @@ public final class IosWindowGlass implements ViewTreeObserver.OnPreDrawListener,
         if (surface == mSurface && Arrays.deepEquals(regions, mApplied)) return true;
         mSurface = surface;
         mApplied = regions;
-        mBlur.applyBlurRegions(window, regions.length == 0 ? null : regions);
+        mBlur.applyBlurRegions(window, regions.length == 0 ? null : regions, false);
         return true;
     }
 

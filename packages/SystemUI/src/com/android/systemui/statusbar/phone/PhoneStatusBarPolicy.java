@@ -37,7 +37,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.RemoteException;
 import android.os.UserHandle;
-import android.content.pm.UserInfo;
 import android.os.UserManager;
 import android.provider.Settings;
 import android.provider.Settings.Global;
@@ -631,8 +630,7 @@ public class PhoneStatusBarPolicy
             final int userId;
             try {
                 userId = ActivityTaskManager.getService().getLastResumedActivityUserId();
-                UserInfo ui = mUserManager.getUserInfo(userId);
-                boolean isManagedProfile = ui != null && ui.isManagedProfile() && (ui.name == null || !ui.name.startsWith("MultiApp"));
+                boolean isManagedProfile = mUserManager.isManagedProfile(userId);
                 mHandler.post(() -> {
                     final boolean showIcon;
                     if (isManagedProfile &&

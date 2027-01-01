@@ -502,6 +502,36 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         drawBackdrop(canvas, width, height, fraction, 0f);
     }
 
+    public void drawBackdropPath(Canvas canvas, android.graphics.Path path, int width, int height, float fraction) {
+        if (isNativeLiveBlurEnabled()) {
+            float p = Math.max(0f, Math.min(1f, fraction));
+            float amount = 1f - (1f - p) * (1f - p);
+            float frostBias = (mConfig.getTint() - LumaGlassConfig.DEF_TINT) * 0.38f;
+            float bright = Math.max(0f, Math.min(1f, (appBrightness() - 0.25f) / 0.55f));
+            boolean dark = isSystemDarkMode();
+            float strong = dark ? 0.15f + 0.37f * bright : 0.08f + 0.14f * bright;
+            float weak = dark ? 0.15f + 0.19f * bright : 0.06f + 0.03f * bright;
+            int top = Math.round(255f * Math.max(0.05f, Math.min(0.80f, strong + frostBias)));
+            int bottom = Math.round(255f * Math.max(0.05f, Math.min(0.75f, weak + frostBias)));
+            int key = ((height * 31 + top) * 257) + bottom;
+            if (mVeilGradient == null || key != mVeilKey) {
+                mVeilKey = key;
+                mVeilGradient = new LinearGradient(0f, 0f, 0f, height, Color.argb(top, 16, 17, 24),
+                        Color.argb(bottom, 16, 17, 24), Shader.TileMode.CLAMP);
+            }
+            mWash.setShader(mVeilGradient);
+            mWash.setAlpha(Math.round(255f * amount));
+            canvas.drawPath(path, mWash);
+            mWash.setShader(null);
+            mWash.setAlpha(255);
+            return;
+        }
+        int save = canvas.save();
+        canvas.clipPath(path);
+        drawBackdrop(canvas, width, height, fraction, 0f);
+        canvas.restoreToCount(save);
+    }
+
     public void drawBackdrop(Canvas canvas, int width, int height, float fraction, float extraDim) {
         float p = Math.max(0f, Math.min(1f, fraction));
         float amount = 1f - (1f - p) * (1f - p);
