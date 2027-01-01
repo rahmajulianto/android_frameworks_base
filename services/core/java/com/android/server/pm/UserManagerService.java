@@ -230,7 +230,7 @@ public class UserManagerService extends IUserManager.Stub {
     // Maximum number of managed profiles permitted per user is 1. This cannot be increased
     // without first making sure that the rest of the framework is prepared for it.
     @VisibleForTesting
-    static final int MAX_MANAGED_PROFILES = 1;
+    static final int MAX_MANAGED_PROFILES = 8;
 
     static final int WRITE_USER_MSG = 1;
     static final int WRITE_USER_DELAY = 2*1000;  // 2 seconds
@@ -4523,12 +4523,8 @@ public class UserManagerService extends IUserManager.Stub {
     static int getMaxManagedProfiles() {
         // Allow overriding max managed profiles on debuggable builds for testing
         // of multiple profiles.
-        if (!Build.IS_ENG) {
-            return MAX_MANAGED_PROFILES;
-        } else {
-            return SystemProperties.getInt("persist.sys.max_profiles",
-                    MAX_MANAGED_PROFILES);
-        }
+        return SystemProperties.getInt("persist.sys.max_profiles",
+                MAX_MANAGED_PROFILES);
     }
 
     @GuardedBy("mUsersLock")

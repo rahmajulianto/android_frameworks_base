@@ -68,6 +68,7 @@ public final class RomStealth {
             new HashSet<>(Arrays.asList(
                     // Root managers & stealth controller
                     BAKASU_MANAGER_PKG,
+                    "me.yuki.fina",
                     "org.bakasu.bakasu",
                     "com.android.stealthprofiles",
                     "me.weishu.kernelsu",
