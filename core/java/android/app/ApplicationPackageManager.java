@@ -79,6 +79,7 @@ import android.os.RemoteException;
 import android.os.StrictMode;
 import android.os.SystemProperties;
 import android.os.UserHandle;
+import android.content.pm.UserInfo;
 import android.os.UserManager;
 import android.os.storage.StorageManager;
 import android.os.storage.VolumeInfo;
@@ -1465,9 +1466,18 @@ public class ApplicationPackageManager extends PackageManager {
         return getApplicationLogo(getApplicationInfo(packageName, sDefaultFlags));
     }
 
+    private boolean isMultiAppProfile(int userId) {
+        try {
+            UserInfo ui = getUserManager().getUserInfo(userId);
+            return ui != null && ui.name != null && ui.name.startsWith("MultiApp");
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
     @Override
     public Drawable getUserBadgedIcon(Drawable icon, UserHandle user) {
-        if (!isManagedProfile(user.getIdentifier())) {
+        if (!isManagedProfile(user.getIdentifier()) || isMultiAppProfile(user.getIdentifier())) {
             return icon;
         }
         Drawable badge = new LauncherIcons(mContext).getBadgeDrawable(
@@ -1529,7 +1539,7 @@ public class ApplicationPackageManager extends PackageManager {
     }
 
     private Drawable getManagedProfileIconForDensity(UserHandle user, int drawableId, int density) {
-        if (isManagedProfile(user.getIdentifier())) {
+        if (isManagedProfile(user.getIdentifier()) && !isMultiAppProfile(user.getIdentifier())) {
             return getDrawableForDensity(drawableId, density);
         }
         return null;
@@ -1537,7 +1547,7 @@ public class ApplicationPackageManager extends PackageManager {
 
     @Override
     public CharSequence getUserBadgedLabel(CharSequence label, UserHandle user) {
-        if (isManagedProfile(user.getIdentifier())) {
+        if (isManagedProfile(user.getIdentifier()) && !isMultiAppProfile(user.getIdentifier())) {
             int badge = getUserManager().getManagedProfileBadge(user.getIdentifier());
             int resourceId = CORP_BADGE_LABEL_RES_ID[badge % CORP_BADGE_LABEL_RES_ID.length];
             return Resources.getSystem().getString(resourceId, label);
