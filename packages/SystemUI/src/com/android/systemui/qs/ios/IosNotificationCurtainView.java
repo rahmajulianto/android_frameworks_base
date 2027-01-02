@@ -314,6 +314,17 @@ public class IosNotificationCurtainView extends FrameLayout {
             }
         } else {
             mGlassEngine.onReady(null);
+            mBrightVeil = 0f;
+            mDateDark = false;
+            mDigitDark = false;
+            mHeaderDark = false;
+            mStatusDark = false;
+            mFlashDark = false;
+            mCamDark = false;
+            mGlassEngine.setCurtainVeil(0f);
+            mGlassEngine.setCurtainInk(false, false);
+            mCompactClock.setPanelBackdrop(false, false, 0.22f, 0f);
+            updateShortcutInk();
         }
         mCompactClock.refreshTime();
     }
@@ -372,6 +383,21 @@ public class IosNotificationCurtainView extends FrameLayout {
     private void updateInk(float offset) {
         int w = getWidth();
         if (w <= 0) return;
+        if (mGlassEngine.isFastTranslucentMode()) {
+            // Match Control Center smoked dark translucent glass with crisp white ink in both themes.
+            mBrightVeil = 0f;
+            mGlassEngine.setCurtainVeil(0f);
+            mDigitDark = false;
+            mDateDark = false;
+            mHeaderDark = false;
+            mStatusDark = false;
+            mFlashDark = false;
+            mCamDark = false;
+            mCompactClock.setPanelBackdrop(false, false, 0.22f, 0f);
+            mGlassEngine.setCurtainInk(false, false);
+            updateShortcutInk();
+            return;
+        }
         mGlassEngine.setCurtainVeil(0f);
         mGlassEngine.sampleBackdrop(0f, 0f, w, sheetHeight(), mLum);
         float bright = Math.max(0f, Math.min(1f, (mLum[2] - 0.12f) / 0.45f));
@@ -457,19 +483,23 @@ public class IosNotificationCurtainView extends FrameLayout {
             mGlassEngine.drawBackdrop(canvas, w, h, 1f);
             canvas.restoreToCount(save);
         }
-        float veil;
         if (fastTranslucent) {
-            veil = mGlassEngine.isSystemDarkMode() ? 0.80f : 0.86f;
+            // Use the exact same dark smoked translucent glass backdrop as Control Center.
+            if (moving) {
+                mGlassEngine.drawBackdropRoundRect(canvas, 0f, rrectTop, w, bottom, cornerR, w, h, 1f);
+            } else {
+                mGlassEngine.drawBackdrop(canvas, w, h, 1f);
+            }
         } else {
-            veil = 1f - (1f - mGlassEngine.sheetVeil()) * (1f - mBrightVeil);
-        }
-        int tone = mGlassEngine.isSystemDarkMode() ? 14 : 244;
-        mVeilPaint.setColor(Color.argb(Math.round(255f * veil), tone, tone, tone));
-        if (moving) {
-            if (cornerR > 0.5f) canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mVeilPaint);
-            else canvas.drawRect(0f, 0f, w, bottom, mVeilPaint);
-        } else {
-            canvas.drawRect(0f, 0f, w, h, mVeilPaint);
+            float veil = 1f - (1f - mGlassEngine.sheetVeil()) * (1f - mBrightVeil);
+            int tone = mGlassEngine.isSystemDarkMode() ? 14 : 244;
+            mVeilPaint.setColor(Color.argb(Math.round(255f * veil), tone, tone, tone));
+            if (moving) {
+                if (cornerR > 0.5f) canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mVeilPaint);
+                else canvas.drawRect(0f, 0f, w, bottom, mVeilPaint);
+            } else {
+                canvas.drawRect(0f, 0f, w, h, mVeilPaint);
+            }
         }
         if (!moving) return;
 

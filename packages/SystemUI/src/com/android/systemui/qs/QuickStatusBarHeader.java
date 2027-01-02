@@ -267,9 +267,10 @@ public class QuickStatusBarHeader extends RelativeLayout implements
                     p.setStyle(android.graphics.Paint.Style.STROKE);
                     p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
                     p.setStrokeWidth(1.9f * d);
-                    boolean light = com.android.systemui.qs.ios.IosLiquidGlassEngine.get(getContext())
-                            .useLightGlassStyle(false);
-                    p.setColor(light ? 0xEB1C1C1E : 0xEBFFFFFF);
+                    com.android.systemui.qs.ios.IosLiquidGlassEngine glass =
+                            com.android.systemui.qs.ios.IosLiquidGlassEngine.get(getContext());
+                    boolean light = !glass.isFastTranslucentMode() && glass.useLightGlassStyle(false);
+                    p.setColor(light ? 0xEB1C1C1E : 0xF0FFFFFF);
                     android.widget.TextView t = findViewById(R.id.ios_nc_title);
                     if (t != null) {
                         t.setTextColor(light ? 0xF01C1C1E : 0xF5FFFFFF);

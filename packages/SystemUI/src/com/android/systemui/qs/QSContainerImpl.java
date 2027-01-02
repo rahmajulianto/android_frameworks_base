@@ -323,14 +323,17 @@ public class QSContainerImpl extends FrameLayout implements
         if (getBottom() != targetBottom) setBottom(targetBottom);
         if (!ccActive) {
             if (mQSDetail.getBottom() != targetBottom) mQSDetail.setBottom(targetBottom);
-            float footerY = height - mQSFooter.getHeight();
-            if (mQSFooter.getTranslationY() != footerY) mQSFooter.setTranslationY(footerY);
+            if (mQSFooter.getVisibility() != View.GONE) {
+                float footerY = height - mQSFooter.getHeight();
+                if (mQSFooter.getTranslationY() != footerY) mQSFooter.setTranslationY(footerY);
+            }
             int bgTop = mQSPanel.getTop();
             if (mBackground.getTop() != bgTop) mBackground.setTop(bgTop);
             if (mBackground.getBottom() != height) mBackground.setBottom(height);
         }
 
         if (mIosControlCenter != null) {
+            if (mQSFooter.getVisibility() != View.GONE) mQSFooter.setVisibility(View.GONE);
             if (ccActive) {
                 if (mIosControlCenter.getVisibility() != View.VISIBLE) {
                     // Capture actual live screen BEFORE revealing Control Center so CC never captures itself

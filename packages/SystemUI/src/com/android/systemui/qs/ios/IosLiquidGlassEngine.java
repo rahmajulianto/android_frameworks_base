@@ -451,15 +451,15 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     }
 
     public boolean isClockBackdropLight(boolean live) {
-        if (mCurtainActive && mUnlocked) return mCurtainStatusLight;
+        if (mCurtainActive && mUnlocked) return isFastTranslucentMode() ? false : mCurtainStatusLight;
         return live ? mLiveBackdropLight : mWallpaperClockLight;
     }
 
     public boolean useLightGlassStyle(boolean live) {
         // Control Center keeps white ink on both themes; drawBackdrop() dims a bright app instead.
         if (live) return false;
-        // The panel header asks with false.
-        if (mCurtainActive && mUnlocked) return mCurtainHeaderLight;
+        // The panel header asks with false; fast translucent NC shares the same smoked dark sheet.
+        if (mCurtainActive && mUnlocked) return isFastTranslucentMode() ? false : mCurtainHeaderLight;
         return isBackdropLight(useAppBackground());
     }
 

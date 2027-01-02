@@ -1372,7 +1372,11 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
             mLandPlusIv = glyph(IosGlassTheme.IC_PLUS, "Edit controls", bar, dp(23),
                     () -> { if (editing) finishEdit(true); else edit(); });
             mLandPowerIv = glyph(IosGlassTheme.IC_POWER, "Power menu", bar, dp(27), this::openPowerMenu);
-            mLandPowerIv.setOnLongClickListener(v -> { launchSettings(Settings.ACTION_SETTINGS); return true; });
+            mLandPowerIv.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                openPowerMenu();
+                return true;
+            });
             put(stage, mLandPlusIv, x + margin - bar / 2, cy - bar / 2, bar, bar);
             put(stage, mLandPowerIv, x + w - margin - bar / 2, cy - bar / 2, bar, bar);
             if (!editing) stage.setOnLongClickListener(v -> { edit(); return true; });

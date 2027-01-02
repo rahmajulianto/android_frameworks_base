@@ -149,6 +149,7 @@ public class QSFooterImpl extends FrameLayout implements QSFooter,
         mPowerButton = findViewById(R.id.nad_qs_power_button);
         if (mPowerButton != null) {
             mPowerButton.setOnClickListener(v -> {
+                if (!mExpanded || getVisibility() != View.VISIBLE || getAlpha() < 0.05f) return;
                 CommandQueue cq = SysUiServiceProvider.getComponent(mContext, CommandQueue.class);
                 if (cq != null) {
                     cq.animateCollapsePanels();
@@ -394,8 +395,8 @@ public class QSFooterImpl extends FrameLayout implements QSFooter,
 
     @Override
     public void onClick(View v) {
-        // Don't do anything until view are unhidden
-        if (!mExpanded) {
+        // Don't do anything until view is visible and expanded
+        if (!mExpanded || getVisibility() != View.VISIBLE || getAlpha() < 0.05f) {
             return;
         }
 
