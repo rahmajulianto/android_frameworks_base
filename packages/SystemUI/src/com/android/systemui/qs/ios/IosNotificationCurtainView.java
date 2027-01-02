@@ -45,7 +45,7 @@ public class IosNotificationCurtainView extends FrameLayout {
     // The two icons fill their 24 dp artwork differently; this gives both the measured size.
     private static final float FLASH_PADDING_DP = 10f;
     private static final float CAMERA_PADDING_DP = 12.7f;
-    private static final float SHEET_CORNER_DP = 72f;
+    private static final float SHEET_CORNER_DP = 18f;
     private static final float HOME_BAR_WIDTH_DP = 148f;
     private static final float HOME_BAR_HEIGHT_DP = 5.3f;
     private static final float HOME_BAR_BOTTOM_DP = 6.9f;
@@ -465,7 +465,7 @@ public class IosNotificationCurtainView extends FrameLayout {
 
         boolean moving = p < 0.999f;
         float bottom = p * h;
-        float cornerR = moving ? dp(SHEET_CORNER_DP) * (1f - settle()) : 0f;
+        float cornerR = moving ? Math.min(dp(SHEET_CORNER_DP) * (1f - settle()), bottom * 0.22f) : 0f;
         // Shift top edge up by -cornerR so top corners sit outside the viewport and Skia uses its
         // fast GPU RRect shader instead of CPU SW Path Mask rasterization on every drag frame.
         float rrectTop = Math.min(-cornerR, bottom - 2f * cornerR);
@@ -506,7 +506,7 @@ public class IosNotificationCurtainView extends FrameLayout {
         // The edge fades out where it would meet the edge of the screen.
         float edge = Math.min(smooth(0f, 0.06f, p), 1f - smooth(0.94f, 0.999f, p));
         if (edge > 0.004f) {
-            mEdgePaint.setColor(Color.argb(Math.round(76f * edge), 255, 255, 255));
+            mEdgePaint.setColor(Color.argb(Math.round(32f * edge), 255, 255, 255));
             if (cornerR > 0.5f) canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mEdgePaint);
             else canvas.drawRect(0f, 0f, w, bottom, mEdgePaint);
         }
@@ -552,7 +552,7 @@ public class IosNotificationCurtainView extends FrameLayout {
         out[4] = (wide ? root.getWidth() : right) + over;
         out[5] = Math.round(place[1] + bottom + over);
         out[6] = out[7] = 0f;
-        out[8] = out[9] = corner * (1f - settle);
+        out[8] = out[9] = Math.min(corner * (1f - settle), Math.max(0f, bottom) * 0.22f);
     }
 
     /** Outline of the same sheet in the coordinates of its view. */

@@ -479,24 +479,20 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
         float p = mBackdropBlurAlpha;
         if (p <= 0f) return;
         updateGlassRegions(true);
-        if (p >= 0.999f) {
-            mGlassEngine.drawBackdrop(canvas, w, h, 1f);
+        if (mGlassEngine.isFastTranslucentMode() || p >= 0.999f) {
+            // Authentic iOS Control Center: full-screen smoked glass fades smoothly with drag progress,
+            // avoiding a rounded curtain edge slicing across the underlying app.
+            mGlassEngine.drawBackdrop(canvas, w, h, p >= 0.999f ? 1f : p);
             return;
         }
-        // Hardware-accelerated GPU round-rect instead of full-screen CPU software Path mask.
-        float bottom;
-        float cornerR;
-        if (mGlassEngine.isFastTranslucentMode()) {
-            IosNotificationCurtainView.sheetRegion(mSheetRegion, this, p);
-        }
-        bottom = mSheetRegion[5];
-        cornerR = mSheetRegion[8];
+        float bottom = mSheetRegion[5];
+        float cornerR = mSheetRegion[8];
         if (bottom <= 0f) return;
         float rrectTop = cornerR > 0f ? -cornerR : 0f;
         mGlassEngine.drawBackdropRoundRect(canvas, 0f, rrectTop, w, bottom, cornerR, w, h, 1f);
         mSheetEdge.setStyle(android.graphics.Paint.Style.STROKE);
         mSheetEdge.setStrokeWidth(Math.max(1f, 0.7f * mDensity));
-        mSheetEdge.setColor(0x4CFFFFFF);
+        mSheetEdge.setColor(0x22FFFFFF);
         canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mSheetEdge);
     }
 
