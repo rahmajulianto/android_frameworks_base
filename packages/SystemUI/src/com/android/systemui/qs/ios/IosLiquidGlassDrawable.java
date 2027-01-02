@@ -376,8 +376,9 @@ public class IosLiquidGlassDrawable extends Drawable {
         boolean darkGlass = !lightStyle;
         if (lightStyle != mLastLightStyle) rebuildShaders(b, lightStyle);
 
+        boolean fastTranslucent = mEngine.isFastTranslucentMode();
         boolean glassActive = !mSolidActive && mConfig.isSurfaceEnabled(mSurfaceKey);
-        boolean nativeLivePassThrough = live && nativeBlur;
+        boolean nativeLivePassThrough = fastTranslucent || (live && nativeBlur);
         float tileFade = 0f;
 
         if (glassActive && !nativeLivePassThrough) {
@@ -476,6 +477,16 @@ public class IosLiquidGlassDrawable extends Drawable {
             } else if (isNotificationCard()) {
                 // Nearly clear: the contrast film below does the work where text needs it.
                 baseTint = Color.argb(Math.round(Math.max(0f, frost) * 255f), 249, 249, 252);
+            } else if (fastTranslucent) {
+                if (lightStyle) {
+                    int a = "controls".equals(mSurfaceKey) ? 84 : 210;
+                    baseTint = "controls".equals(mSurfaceKey) ? Color.argb(a, 54, 60, 76)
+                            : Color.argb(a, 248, 250, 254);
+                } else {
+                    int a = "controls".equals(mSurfaceKey) ? 62 : 168;
+                    baseTint = "controls".equals(mSurfaceKey) ? Color.argb(a, 255, 255, 255)
+                            : Color.argb(a, 32, 35, 44);
+                }
             } else if (lightStyle) {
                 float bias = nativeLivePassThrough ? 0.09f : 0.08f;
                 int a = Math.max(44, Math.min(220, Math.round((frost + bias) * 255f)));

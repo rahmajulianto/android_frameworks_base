@@ -483,6 +483,10 @@ public class QSFragment extends LifecycleFragment implements QS, CommandQueue.Ca
         mLastQSExpansion = expansion;
         mLastKeyguardAndExpanded = onKeyguardAndExpanded;
 
+        if (mContainer.isIosControlCenterActive()) {
+            return;
+        }
+
         boolean fullyExpanded = expansion == 1;
         int heightDiff = mQSPanel.getBottom() - mHeader.getBottom() + mHeader.getPaddingBottom()
                 + mFooter.getHeight();

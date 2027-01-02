@@ -872,8 +872,17 @@ public class NotificationPanelView extends PanelView implements
         }
     }
 
+    private final Rect mLastExclusionRect = new Rect();
+    private boolean mExclusionRectInitialized;
+    private int mLastUnlockedStackPadding = Integer.MIN_VALUE;
+
     private void updateGestureExclusionRect() {
         Rect exclusionRect = calculateGestureExclusionRect();
+        if (mExclusionRectInitialized && mLastExclusionRect.equals(exclusionRect)) {
+            return;
+        }
+        mExclusionRectInitialized = true;
+        mLastExclusionRect.set(exclusionRect);
         setSystemGestureExclusionRects(exclusionRect.isEmpty()
                 ? Collections.EMPTY_LIST
                 : Collections.singletonList(exclusionRect));
@@ -932,7 +941,13 @@ public class NotificationPanelView extends PanelView implements
         int stackScrollerPadding;
         if (mBarState != StatusBarState.KEYGUARD) {
             stackScrollerPadding = getUnlockedStackScrollerPadding();
+            if (!animate && stackScrollerPadding == mLastUnlockedStackPadding) {
+                mAnimateNextPositionUpdate = false;
+                return;
+            }
+            mLastUnlockedStackPadding = stackScrollerPadding;
         } else {
+            mLastUnlockedStackPadding = Integer.MIN_VALUE;
             int totalHeight = getHeight();
             int bottomPadding = Math.max(mIndicationBottomPadding, mAmbientIndicationBottomPadding);
             int clockPreferredY = mKeyguardStatusView.getClockPreferredY(totalHeight);
@@ -1981,7 +1996,9 @@ public class NotificationPanelView extends PanelView implements
         }
         mQsExpansionHeight = height;
         updateQsExpansion();
-        requestScrollerTopPaddingUpdate(false /* animate */);
+        if (!mDirectControls) {
+            requestScrollerTopPaddingUpdate(false /* animate */);
+        }
         updateHeaderKeyguardAlpha();
         if (mBarState == StatusBarState.SHADE_LOCKED
                 || mBarState == StatusBarState.KEYGUARD) {
@@ -2293,7 +2310,7 @@ public class NotificationPanelView extends PanelView implements
             com.android.systemui.qs.ios.IosLiquidGlassEngine.get(getContext()).endCapture();
         }
         updateIosNcCurtain(expandedHeight);
-        if (!mQsExpanded || mQsExpandImmediate || mIsExpanding && mQsExpandedWhenExpandingStarted) {
+        if (!mDirectControls && (!mQsExpanded || mQsExpandImmediate || mIsExpanding && mQsExpandedWhenExpandingStarted)) {
             // Updating the clock position will set the top padding which might
             // trigger a new panel height and re-position the clock.
             // This is a circular dependency and should be avoided, otherwise we'll have

@@ -299,15 +299,41 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
             buildUi();
         }
         mReachedOpen = false;
-        mGlassEngine.onReady(() -> { refreshAllStates(); invalidateGlassHierarchy(); });
-        invalidateGlassHierarchy();
+        mLastSentBottom = -1f;
+        mLastSentOpen = false;
+        boolean skipCapture = mGlassEngine.isNativeLiveBlurEnabled() || mGlassEngine.isFastTranslucentMode();
+        if (!skipCapture) {
+            mGlassEngine.onReady(() -> { refreshAllStates(); invalidateGlassHierarchy(); });
+            invalidateGlassHierarchy();
+        } else {
+            mGlassEngine.onReady(null);
+        }
+        mPendingOpenRefresh = true;
+        mHandler.removeCallbacks(mDeferredOpenRefresh);
+    }
+
+    private final float[] mSheetRegion = new float[10];
+    private final float[][] mGlassPoolA = new float[32][10];
+    private final float[][] mGlassPoolB = new float[32][10];
+    private boolean mUsePoolB;
+    private final ArrayList<float[]> mReusableRegions = new ArrayList<>(32);
+    private final int[] mTmpGlassPos = new int[2];
+    private final android.graphics.Rect mTmpGlassSeen = new android.graphics.Rect();
+    private float mLastSentBottom = -1f;
+    private boolean mLastSentOpen;
+    private int mLastGlyphInk = Integer.MIN_VALUE;
+    private boolean mPendingOpenRefresh;
+    private final Runnable mDeferredOpenRefresh = this::runDeferredOpenRefresh;
+
+    private void runDeferredOpenRefresh() {
+        mPendingOpenRefresh = false;
+        if (getVisibility() != VISIBLE || mBackdropBlurAlpha <= 0f) return;
+        refreshAllStates();
         if (mMediaMgr != null) {
             try { mMediaMgr.addOnActiveSessionsChangedListener(mSessions, null, mHandler); }
             catch (SecurityException ignored) {}
         }
     }
-
-    private final float[] mSheetRegion = new float[10];
     private final android.graphics.Path mSheetPath = new android.graphics.Path();
     private final android.graphics.Paint mSheetEdge =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -322,25 +348,40 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
         boolean glass = mBackdropBlurAlpha > 0f && getVisibility() == VISIBLE && getHeight() > 0
                 && mGlassEngine.isNativeLiveBlurEnabled();
         if (!glass) {
-            NotificationShadeDepthController.get(mCtx).setGlassRegions(this, null, !fromDraw);
+            if (mLastSentBottom >= 0f || mLastSentOpen) {
+                mLastSentBottom = -1f;
+                mLastSentOpen = false;
+                NotificationShadeDepthController.get(mCtx).setGlassRegions(this, null, !fromDraw);
+            }
             return;
         }
         IosNotificationCurtainView.sheetRegion(mSheetRegion, this, mBackdropBlurAlpha);
-        List<float[]> regions = new ArrayList<>();
-        regions.add(mSheetRegion.clone());
-        if (mBackdropBlurAlpha >= 0.995f) {
-            if (mOverlays.getVisibility() == VISIBLE) mOverlays.addGlass(regions, mSheetRegion[0]);
-            else addControlGlass(regions);
+        boolean open = mBackdropBlurAlpha >= 0.995f;
+        if (!open && !mLastSentOpen && mLastSentBottom >= 0f
+                && Math.abs(mSheetRegion[5] - mLastSentBottom) < 1.5f) {
+            return;
         }
-        NotificationShadeDepthController.get(mCtx).setGlassRegions(this, regions, !fromDraw);
+        mLastSentBottom = mSheetRegion[5];
+        mLastSentOpen = open;
+        float[][] pool = mUsePoolB ? mGlassPoolB : mGlassPoolA;
+        mUsePoolB = !mUsePoolB;
+        System.arraycopy(mSheetRegion, 0, pool[0], 0, 10);
+        mReusableRegions.clear();
+        mReusableRegions.add(pool[0]);
+        if (open) {
+            if (mOverlays.getVisibility() == VISIBLE) mOverlays.addGlass(mReusableRegions, mSheetRegion[0]);
+            else addControlGlass(mReusableRegions, pool);
+        }
+        NotificationShadeDepthController.get(mCtx).setGlassRegions(this, mReusableRegions, !fromDraw);
     }
 
     /** Each control is a lens of its own on the sheet; small buttons inside a box are not. */
-    private void addControlGlass(List<float[]> regions) {
-        int[] pos = new int[2];
-        android.graphics.Rect seen = new android.graphics.Rect();
+    private void addControlGlass(List<float[]> regions, float[][] pool) {
+        int[] pos = mTmpGlassPos;
+        android.graphics.Rect seen = mTmpGlassSeen;
+        int slot = 1;
         for (View v : mGlassViews) {
-            if (regions.size() >= 30) return;
+            if (slot >= 18 || regions.size() >= 18) return;
             int w = v.getWidth(), h = v.getHeight();
             if (Math.min(w, h) < cell * 0.9f || !v.isShown()) continue;
             v.getLocationInWindow(pos);
@@ -356,8 +397,18 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
                     ? ((IosLiquidGlassDrawable) v.getBackground()).cornerRadius(w, h)
                     : Math.min(w, h) / 2f;
             r = Math.min(r, Math.min(w, h) / 2f) * Math.min(sx, sy);
-            regions.add(new float[] {mSheetRegion[0], 1f, pos[0], pos[1],
-                    pos[0] + w * sx, pos[1] + h * sy, r, r, r, r});
+            float[] dst = pool[slot++];
+            dst[0] = mSheetRegion[0];
+            dst[1] = 1f;
+            dst[2] = pos[0];
+            dst[3] = pos[1];
+            dst[4] = pos[0] + w * sx;
+            dst[5] = pos[1] + h * sy;
+            dst[6] = r;
+            dst[7] = r;
+            dst[8] = r;
+            dst[9] = r;
+            regions.add(dst);
         }
     }
 
@@ -367,7 +418,12 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
     }
 
     public void finishReveal() {
+        mPendingOpenRefresh = false;
+        mHandler.removeCallbacks(mDeferredOpenRefresh);
+        setModulesDragLayer(false);
         mBackdropBlurAlpha = 0f;
+        mLastSentBottom = -1f;
+        mLastSentOpen = false;
         // The last step before closing is not exactly zero and would leave a faint blur behind.
         NotificationShadeDepthController.get(mCtx).setControlCenterExpansion(this, 0f);
         updateGlassRegions();
@@ -386,10 +442,27 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
         if (mMediaMgr != null) mMediaMgr.removeOnActiveSessionsChangedListener(mSessions);
     }
 
+    private boolean mModulesHwLayer;
+
+    private void setModulesDragLayer(boolean active) {
+        if (mModules == null || mModulesHwLayer == active) return;
+        mModulesHwLayer = active;
+        mModules.setLayerType(active ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, null);
+    }
+
     public void setReveal(float fraction) {
         float p = Math.max(0f, Math.min(1f, fraction));
         if (p >= 1f) mReachedOpen = true;
         mBackdropBlurAlpha = p;
+        boolean dragging = p > 0.001f && p < 0.995f;
+        // Skip per-drag 1080x2340 FBO layer alloc/teardown in fast translucent mode;
+        // pure GPU drawRoundRect tiles avoid the frame-1 texture upload stutter.
+        setModulesDragLayer(dragging && !mGlassEngine.isFastTranslucentMode());
+        if (p >= 0.995f && mPendingOpenRefresh) {
+            mPendingOpenRefresh = false;
+            mHandler.removeCallbacks(mDeferredOpenRefresh);
+            mHandler.post(mDeferredOpenRefresh);
+        }
         if (mModules != null) mModules.setTranslationY((p - 1f) * getHeight());
         invalidate();
     }
@@ -410,12 +483,21 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
             mGlassEngine.drawBackdrop(canvas, w, h, 1f);
             return;
         }
-        IosNotificationCurtainView.sheetPath(mSheetPath, this, p);
-        mGlassEngine.drawBackdropPath(canvas, mSheetPath, w, h, 1f);
+        // Hardware-accelerated GPU round-rect instead of full-screen CPU software Path mask.
+        float bottom;
+        float cornerR;
+        if (mGlassEngine.isFastTranslucentMode()) {
+            IosNotificationCurtainView.sheetRegion(mSheetRegion, this, p);
+        }
+        bottom = mSheetRegion[5];
+        cornerR = mSheetRegion[8];
+        if (bottom <= 0f) return;
+        float rrectTop = cornerR > 0f ? -cornerR : 0f;
+        mGlassEngine.drawBackdropRoundRect(canvas, 0f, rrectTop, w, bottom, cornerR, w, h, 1f);
         mSheetEdge.setStyle(android.graphics.Paint.Style.STROKE);
         mSheetEdge.setStrokeWidth(Math.max(1f, 0.7f * mDensity));
         mSheetEdge.setColor(0x4CFFFFFF);
-        canvas.drawPath(mSheetPath, mSheetEdge);
+        canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mSheetEdge);
     }
 
     @Override
@@ -886,7 +968,7 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
     }
 
     /** Keeps white text readable on the bright glass of the light theme. */
-    private static void softShadow(TextView t) { t.setShadowLayer(6f, 0f, 1f, 0x52000000); }
+    private static void softShadow(TextView t) { t.setShadowLayer(1.5f, 0f, 0.5f, 0x38000000); }
 
     private TextView label(String text, float size) {
         TextView t = new TextView(mCtx);
@@ -2211,8 +2293,11 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
             if (b != null) b.setLightMode(light);
         }
         int priInk = light ? 0xF01C1C1E : 0xF5FFFFFF;
-        if (mLandPlusIv != null) mLandPlusIv.setImageDrawable(new IosGlassTheme.GlyphDrawable(IosGlassTheme.IC_PLUS, priInk));
-        if (mLandPowerIv != null) mLandPowerIv.setImageDrawable(new IosGlassTheme.GlyphDrawable(IosGlassTheme.IC_POWER, priInk));
+        if (priInk != mLastGlyphInk) {
+            mLastGlyphInk = priInk;
+            if (mLandPlusIv != null) mLandPlusIv.setImageDrawable(new IosGlassTheme.GlyphDrawable(IosGlassTheme.IC_PLUS, priInk));
+            if (mLandPowerIv != null) mLandPowerIv.setImageDrawable(new IosGlassTheme.GlyphDrawable(IosGlassTheme.IC_POWER, priInk));
+        }
         if (mMediaOutIv != null) mMediaOutIv.setImageTintList(ColorStateList.valueOf(priInk));
         boolean airOn = isAirplaneOn();
         boolean wifiOn = isWifiOn();
@@ -2240,8 +2325,9 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
             mFocusGlyphIv.setImageResource(R.drawable.ic_ios_cc_focus_moon);
             mFocusGlyphIv.setImageTintList(ColorStateList.valueOf(dnd ? COLOR_IOS_INDIGO : priInk));
             mFocusLabelTv.setTextColor(priInk);
-            mFocusLabelTv.setText(isIndonesian() ? (dnd ? "Jangan Ganggu" : "Fokus")
-                    : (dnd ? "Do Not Disturb" : "Focus"));
+            String fLabel = isIndonesian() ? (dnd ? "Jangan Ganggu" : "Fokus")
+                    : (dnd ? "Do Not Disturb" : "Focus");
+            if (!TextUtils.equals(mFocusLabelTv.getText(), fLabel)) mFocusLabelTv.setText(fLabel);
         }
 
         if (mBtnMirror != null) {
@@ -2287,13 +2373,15 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
                 badge.setVisibility(visible && count > 1 ? VISIBLE : GONE);
                 badge.setTextColor(hdrInk);
                 ((GradientDrawable) badge.getBackground()).setStroke(dp(1), hdrInk);
-                badge.setText(sub != null && sub.getSubscriptionId() ==
-                        SubscriptionManager.getDefaultDataSubscriptionId() ? "D" : "P");
+                String badgeTxt = sub != null && sub.getSubscriptionId() ==
+                        SubscriptionManager.getDefaultDataSubscriptionId() ? "D" : "P";
+                if (!TextUtils.equals(badge.getText(), badgeTxt)) badge.setText(badgeTxt);
                 carrier.setTextColor(hdrInk);
                 signal.setImageTintList(ColorStateList.valueOf(hdrInk));
                 CharSequence name = visible ? sub.getCarrierName() : null;
-                carrier.setText(airplane ? "Airplane Mode" : count == 0 ? "No SIM"
-                        : TextUtils.isEmpty(name) ? "No Service" : name);
+                CharSequence carrierTxt = airplane ? "Airplane Mode" : count == 0 ? "No SIM"
+                        : TextUtils.isEmpty(name) ? "No Service" : name;
+                if (!TextUtils.equals(carrier.getText(), carrierTxt)) carrier.setText(carrierTxt);
                 if (visible && mTelMgr != null) {
                     try {
                         SignalStrength strength = mTelMgr.createForSubscriptionId(

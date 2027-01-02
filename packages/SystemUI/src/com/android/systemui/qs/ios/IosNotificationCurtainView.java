@@ -307,9 +307,13 @@ public class IosNotificationCurtainView extends FrameLayout {
                 com.android.internal.R.integer.config_navBarInteractionMode) == 2;
         mInkDirty = true;
         mLastInkReveal = -1f;
-        mGlassEngine.onReady(mBackdropChanged);
-        if (!mGlassEngine.isNativeLiveBlurEnabled()) {
-            mGlassEngine.ensureWallpaperAsync(mBackdropChanged);
+        if (!mGlassEngine.isFastTranslucentMode()) {
+            mGlassEngine.onReady(mBackdropChanged);
+            if (!mGlassEngine.isNativeLiveBlurEnabled()) {
+                mGlassEngine.ensureWallpaperAsync(mBackdropChanged);
+            }
+        } else {
+            mGlassEngine.onReady(null);
         }
         mCompactClock.refreshTime();
     }
@@ -440,7 +444,8 @@ public class IosNotificationCurtainView extends FrameLayout {
         // fast GPU RRect shader instead of CPU SW Path Mask rasterization on every drag frame.
         float rrectTop = Math.min(-cornerR, bottom - 2f * cornerR);
 
-        if (!mGlassEngine.isNativeLiveBlurEnabled()) {
+        boolean fastTranslucent = mGlassEngine.isFastTranslucentMode();
+        if (!mGlassEngine.isNativeLiveBlurEnabled() && !fastTranslucent) {
             int save = canvas.save();
             if (moving) {
                 for (int i = 4; i < 8; i++) mSheetRadii[i] = cornerR;
@@ -452,8 +457,13 @@ public class IosNotificationCurtainView extends FrameLayout {
             mGlassEngine.drawBackdrop(canvas, w, h, 1f);
             canvas.restoreToCount(save);
         }
-        float veil = 1f - (1f - mGlassEngine.sheetVeil()) * (1f - mBrightVeil);
-        int tone = mGlassEngine.isSystemDarkMode() ? 0 : 255;
+        float veil;
+        if (fastTranslucent) {
+            veil = mGlassEngine.isSystemDarkMode() ? 0.80f : 0.86f;
+        } else {
+            veil = 1f - (1f - mGlassEngine.sheetVeil()) * (1f - mBrightVeil);
+        }
+        int tone = mGlassEngine.isSystemDarkMode() ? 14 : 244;
         mVeilPaint.setColor(Color.argb(Math.round(255f * veil), tone, tone, tone));
         if (moving) {
             if (cornerR > 0.5f) canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mVeilPaint);

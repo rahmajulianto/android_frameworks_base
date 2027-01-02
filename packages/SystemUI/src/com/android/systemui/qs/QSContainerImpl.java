@@ -218,32 +218,46 @@ public class QSContainerImpl extends FrameLayout implements
         if (navBelow) {
             maxQs -= getResources().getDimensionPixelSize(R.dimen.navigation_bar_height);
         }
-        // Measure with EXACTLY. That way, PagedTileLayout will only use excess height and will be
-        // measured last, after other views and padding is accounted for.
-        mQSPanel.measure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxQs, MeasureSpec.EXACTLY));
-        int width = mQSPanel.getMeasuredWidth();
         int fullH = getDisplayHeight();
+        boolean ccActive = isIosControlCenterActive();
+        int width;
+        int qsMeasuredH;
+        if (ccActive && mQSPanel.getMeasuredWidth() > 0 && mQSPanel.getMeasuredHeight() > 0) {
+            width = mQSPanel.getMeasuredWidth();
+            qsMeasuredH = mQSPanel.getMeasuredHeight();
+        } else {
+            // Measure with EXACTLY. That way, PagedTileLayout will only use excess height and will be
+            // measured last, after other views and padding is accounted for.
+            mQSPanel.measure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxQs, MeasureSpec.EXACTLY));
+            width = mQSPanel.getMeasuredWidth();
+            qsMeasuredH = mQSPanel.getMeasuredHeight();
+        }
         int height = Math.max(fullH, layoutParams.topMargin + layoutParams.bottomMargin
-                + mQSPanel.getMeasuredHeight() + getPaddingBottom());
+                + qsMeasuredH + getPaddingBottom());
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
 
-        if (mIosControlCenter != null) {
+        if (mIosControlCenter != null && mIosControlCenter.getVisibility() != View.GONE) {
             mIosControlCenter.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
         }
-        mQSCustomizer.measure(widthMeasureSpec,
-                MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
+        if (mQSCustomizer != null && mQSCustomizer.getVisibility() != View.GONE) {
+            mQSCustomizer.measure(widthMeasureSpec,
+                    MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
+        }
+    }
+
+    public boolean isIosControlCenterActive() {
+        return mIosControlCenter != null && mQsExpansion > 0f && !mQsDisabled
+                && !mQSCustomizer.isCustomizing();
     }
 
 
     @Override
     protected void measureChildWithMargins(View child, int parentWidthMeasureSpec, int widthUsed,
             int parentHeightMeasureSpec, int heightUsed) {
-        // Do not measure QSPanel again when doing super.onMeasure.
-        // This prevents the pages in PagedTileLayout to be remeasured with a different (incorrect)
-        // size to the one used for determining the number of rows and then the number of pages.
-        if (child != mQSPanel) {
+        // Do not measure QSPanel, IosControlCenter, or QSCustomizer twice during super.onMeasure.
+        if (child != mQSPanel && child != mIosControlCenter && child != mQSCustomizer) {
             super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed,
                     parentHeightMeasureSpec, heightUsed);
         }
@@ -303,39 +317,43 @@ public class QSContainerImpl extends FrameLayout implements
     }
 
     public void updateExpansion() {
-        int height = calculateContainerHeight();
-        setBottom(getTop() + (mQsExpansion > 0f && !mQsDisabled && !mQSCustomizer.isCustomizing()
-                ? getMeasuredHeight() : height));
-        mQSDetail.setBottom(getTop() + height);
-        mQSFooter.setTranslationY(height - mQSFooter.getHeight());
-        mBackground.setTop(mQSPanel.getTop());
-        mBackground.setBottom(height);
+        boolean ccActive = isIosControlCenterActive();
+        int height = ccActive ? getMeasuredHeight() : calculateContainerHeight();
+        int targetBottom = getTop() + height;
+        if (getBottom() != targetBottom) setBottom(targetBottom);
+        if (!ccActive) {
+            if (mQSDetail.getBottom() != targetBottom) mQSDetail.setBottom(targetBottom);
+            float footerY = height - mQSFooter.getHeight();
+            if (mQSFooter.getTranslationY() != footerY) mQSFooter.setTranslationY(footerY);
+            int bgTop = mQSPanel.getTop();
+            if (mBackground.getTop() != bgTop) mBackground.setTop(bgTop);
+            if (mBackground.getBottom() != height) mBackground.setBottom(height);
+        }
 
         if (mIosControlCenter != null) {
-            if (mQsExpansion > 0f && !mQsDisabled && !mQSCustomizer.isCustomizing()) {
+            if (ccActive) {
                 if (mIosControlCenter.getVisibility() != View.VISIBLE) {
                     // Capture actual live screen BEFORE revealing Control Center so CC never captures itself
                     mIosControlCenter.prepareForOpen();
                     mIosControlCenter.setVisibility(View.VISIBLE);
-                    mIosControlCenter.post(mIosControlCenter::refreshAllStates);
                 }
                 mIosControlCenter.setReveal(mQsExpansion);
-                mQSPanel.setAlpha(0f);
-                mQSFooter.setAlpha(0f);
-                mBackground.setAlpha(0f);
-                mBackgroundGradient.setAlpha(0f);
-                mHeader.setAlpha(0f);
+                if (mQSPanel.getAlpha() != 0f) mQSPanel.setAlpha(0f);
+                if (mQSFooter.getAlpha() != 0f) mQSFooter.setAlpha(0f);
+                if (mBackground.getAlpha() != 0f) mBackground.setAlpha(0f);
+                if (mBackgroundGradient.getAlpha() != 0f) mBackgroundGradient.setAlpha(0f);
+                if (mHeader.getAlpha() != 0f) mHeader.setAlpha(0f);
             } else {
                 if (mIosControlCenter.getVisibility() != View.GONE) {
                     mIosControlCenter.setVisibility(View.GONE);
                     mIosControlCenter.finishReveal();
                 }
                 // Notification Center (swipe left): keep ALL legacy Android QS tiles & dark box hidden!
-                mQSPanel.setAlpha(0f);
-                mQSFooter.setAlpha(0f);
-                mBackground.setAlpha(0f);
-                mBackgroundGradient.setAlpha(0f);
-                mHeader.setAlpha(1f);
+                if (mQSPanel.getAlpha() != 0f) mQSPanel.setAlpha(0f);
+                if (mQSFooter.getAlpha() != 0f) mQSFooter.setAlpha(0f);
+                if (mBackground.getAlpha() != 0f) mBackground.setAlpha(0f);
+                if (mBackgroundGradient.getAlpha() != 0f) mBackgroundGradient.setAlpha(0f);
+                if (mHeader.getAlpha() != 1f) mHeader.setAlpha(1f);
             }
         }
     }

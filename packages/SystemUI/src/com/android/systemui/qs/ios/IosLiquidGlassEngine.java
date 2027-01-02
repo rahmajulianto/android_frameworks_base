@@ -512,8 +512,70 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
                 && mConfig.isEnabled() && !mConfig.isReduceTransparency();
     }
 
+    /** True when system-level GPU blur is disabled (pure lightweight translucent glass). */
+    public boolean isFastTranslucentMode() {
+        return !com.android.systemui.statusbar.NotificationShadeDepthController
+                .get(mAppCtx).isNativeBlurActive();
+    }
+
     public void drawBackdrop(Canvas canvas, int width, int height, float fraction) {
         drawBackdrop(canvas, width, height, fraction, 0f);
+    }
+
+    public void drawBackdropRoundRect(Canvas canvas, float left, float top, float right, float bottom,
+            float cornerRadius, int width, int height, float fraction) {
+        if (isFastTranslucentMode()) {
+            float p = Math.max(0f, Math.min(1f, fraction));
+            float amount = 1f - (1f - p) * (1f - p);
+            boolean dark = isSystemDarkMode();
+            int topA = Math.round(255f * (dark ? 0.80f : 0.68f));
+            int botA = Math.round(255f * (dark ? 0.72f : 0.60f));
+            int r = dark ? 14 : 22, g = dark ? 16 : 25, b = dark ? 24 : 36;
+            int key = (((height * 31 + topA) * 257) + botA) ^ (dark ? 0x1000000 : 0x2000000);
+            if (mVeilGradient == null || key != mVeilKey) {
+                mVeilKey = key;
+                mVeilGradient = new LinearGradient(0f, 0f, 0f, height,
+                        Color.argb(topA, r, g, b), Color.argb(botA, r, g, b),
+                        Shader.TileMode.CLAMP);
+            }
+            mWash.setShader(mVeilGradient);
+            mWash.setAlpha(Math.round(255f * amount));
+            if (cornerRadius > 0.5f) {
+                canvas.drawRoundRect(left, top, right, bottom, cornerRadius, cornerRadius, mWash);
+            } else {
+                canvas.drawRect(left, Math.max(0f, top), right, bottom, mWash);
+            }
+            mWash.setShader(null);
+            mWash.setAlpha(255);
+            return;
+        }
+        if (isNativeLiveBlurEnabled()) {
+            float p = Math.max(0f, Math.min(1f, fraction));
+            float amount = 1f - (1f - p) * (1f - p);
+            float frostBias = (mConfig.getTint() - LumaGlassConfig.DEF_TINT) * 0.38f;
+            float bright = Math.max(0f, Math.min(1f, (appBrightness() - 0.25f) / 0.55f));
+            boolean dark = isSystemDarkMode();
+            float strong = dark ? 0.15f + 0.37f * bright : 0.08f + 0.14f * bright;
+            float weak = dark ? 0.15f + 0.19f * bright : 0.06f + 0.03f * bright;
+            int topA = Math.round(255f * Math.max(0.05f, Math.min(0.80f, strong + frostBias)));
+            int botA = Math.round(255f * Math.max(0.05f, Math.min(0.75f, weak + frostBias)));
+            int key = ((height * 31 + topA) * 257) + botA;
+            if (mVeilGradient == null || key != mVeilKey) {
+                mVeilKey = key;
+                mVeilGradient = new LinearGradient(0f, 0f, 0f, height, Color.argb(topA, 16, 17, 24),
+                        Color.argb(botA, 16, 17, 24), Shader.TileMode.CLAMP);
+            }
+            mWash.setShader(mVeilGradient);
+            mWash.setAlpha(Math.round(255f * amount));
+            canvas.drawRoundRect(left, top, right, bottom, cornerRadius, cornerRadius, mWash);
+            mWash.setShader(null);
+            mWash.setAlpha(255);
+            return;
+        }
+        int save = canvas.save();
+        canvas.clipRect(left, Math.max(0f, top), right, bottom);
+        drawBackdrop(canvas, width, height, fraction, 0f);
+        canvas.restoreToCount(save);
     }
 
     public void drawBackdropPath(Canvas canvas, android.graphics.Path path, int width, int height, float fraction) {
@@ -551,6 +613,25 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         float amount = 1f - (1f - p) * (1f - p);
         // When native SurfaceFlinger real-time cross-window blur is enabled at runtime,
         // keep the window surface translucent so live apps/videos blur dynamically underneath.
+        if (isFastTranslucentMode()) {
+            boolean dark = isSystemDarkMode();
+            int topA = Math.round(255f * Math.min(0.86f, (dark ? 0.80f : 0.68f) + extraDim * 0.14f));
+            int botA = Math.round(255f * Math.min(0.80f, (dark ? 0.72f : 0.60f) + extraDim * 0.14f));
+            int r = dark ? 14 : 22, g = dark ? 16 : 25, b = dark ? 24 : 36;
+            int key = (((height * 31 + topA) * 257) + botA) ^ (dark ? 0x1000000 : 0x2000000);
+            if (mVeilGradient == null || key != mVeilKey) {
+                mVeilKey = key;
+                mVeilGradient = new LinearGradient(0f, 0f, 0f, height,
+                        Color.argb(topA, r, g, b), Color.argb(botA, r, g, b),
+                        Shader.TileMode.CLAMP);
+            }
+            mWash.setShader(mVeilGradient);
+            mWash.setAlpha(Math.round(255f * amount));
+            canvas.drawRect(0, 0, width, height, mWash);
+            mWash.setShader(null);
+            mWash.setAlpha(255);
+            return;
+        }
         boolean nativeLiveBlur = isNativeLiveBlurEnabled();
         Bitmap bg = mLiveBackdropBlur;
         boolean sampled = !nativeLiveBlur && bg != null && !bg.isRecycled()
@@ -716,6 +797,7 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
             int locX, int locY, int w, int h, float radiusPx, boolean dark,
             float frostOverride, float bendOverride,
             int expectedBackdropGen, int expectedConfigGen, Bitmap reuse) {
+        if (isFastTranslucentMode()) { card.clearPendingBake(); return; }
         final WeakReference<IosLiquidGlassDrawable> ref = new WeakReference<>(card);
         final int sw = mScreenW;
         final int sh = mScreenH;
@@ -742,6 +824,22 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
 
     public void beginCapture() {
         mUnlocked = true;
+        if (isFastTranslucentMode()) {
+            ++mSession;
+            mLiveTickScheduled = false;
+            mMainHandler.removeCallbacks(mLiveRefreshTick);
+            mCaptureStarted = android.os.SystemClock.uptimeMillis();
+            mOverApp = true;
+            mLiveCaptureActive = true;
+            mLiveBackdropBlur = null;
+            mLiveGlassBlur = null;
+            mLiveGlassShader = null;
+            mAppLum = null;
+            mLiveBackdropLight = com.android.systemui.Dependency
+                    .get(com.android.systemui.statusbar.phone.LightBarController.class)
+                    .hasLightStatusBar();
+            return;
+        }
         final boolean nativeLive = isNativeLiveBlurEnabled();
         if (!nativeLive) {
             endCapture();

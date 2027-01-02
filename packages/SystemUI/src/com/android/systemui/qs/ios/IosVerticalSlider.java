@@ -240,23 +240,32 @@ public class IosVerticalSlider extends View {
         float length = wide ? w : h, across = wide ? h : w;
         float edge = length * mVisualProgress;
         float wave = mWave * Math.min(1f, Math.min(mVisualProgress, 1f - mVisualProgress) * 8f);
-        // Drawn upright with the origin at the empty end, then turned for the horizontal form.
-        mFillPath.reset();
-        mFillPath.moveTo(0f, edge);
-        mFillPath.cubicTo(across * 0.3f, edge + wave, across * 0.7f, edge - wave, across, edge);
-        mFillPath.lineTo(across, 0f);
-        mFillPath.lineTo(0f, 0f);
-        mFillPath.close();
-        canvas.save();
-        if (wide) {
-            canvas.rotate(90f);
-            canvas.scale(1f, -1f);
+        if (Math.abs(wave) <= 0.15f) {
+            // Fast hardware rect path when slider is flat (zero Path/stencil tessellation!).
+            if (wide) {
+                canvas.drawRect(0f, 0f, edge, h, mFillPaint);
+            } else {
+                canvas.drawRect(0f, h - edge, w, h, mFillPaint);
+            }
         } else {
-            canvas.translate(0f, h);
-            canvas.scale(1f, -1f);
+            // Drawn upright with the origin at the empty end, then turned for the horizontal form.
+            mFillPath.reset();
+            mFillPath.moveTo(0f, edge);
+            mFillPath.cubicTo(across * 0.3f, edge + wave, across * 0.7f, edge - wave, across, edge);
+            mFillPath.lineTo(across, 0f);
+            mFillPath.lineTo(0f, 0f);
+            mFillPath.close();
+            canvas.save();
+            if (wide) {
+                canvas.rotate(90f);
+                canvas.scale(1f, -1f);
+            } else {
+                canvas.translate(0f, h);
+                canvas.scale(1f, -1f);
+            }
+            canvas.drawPath(mFillPath, mFillPaint);
+            canvas.restore();
         }
-        canvas.drawPath(mFillPath, mFillPaint);
-        canvas.restore();
         if (Math.abs(mWave) > 0.5f && ValueAnimator.areAnimatorsEnabled()) {
             mWave *= mDragging ? 0.90f : -0.86f;
             postInvalidateOnAnimation();
@@ -278,12 +287,16 @@ public class IosVerticalSlider extends View {
         mGlassBg.draw(canvas);
 
         float fillTop = h * (1f - mVisualProgress);
-        canvas.save();
-        canvas.clipPath(mClipPath);
         if (mVisualProgress > 0.004f) {
-            drawFill(canvas, w, h);
+            if (getClipToOutline()) {
+                drawFill(canvas, w, h);
+            } else {
+                canvas.save();
+                canvas.clipPath(mClipPath);
+                drawFill(canvas, w, h);
+                canvas.restore();
+            }
         }
-        canvas.restore();
 
         if (mIconDrawable != null) {
             int iconSize = Math.round(Math.min(Math.min(w, h) * mIconScale, 40f * mDensity));
