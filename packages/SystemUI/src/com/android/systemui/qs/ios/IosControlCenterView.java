@@ -31,6 +31,7 @@ import android.provider.AlarmClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.telephony.PhoneStateListener;
+import android.telephony.ServiceState;
 import android.telephony.SignalStrength;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
@@ -2355,11 +2356,27 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
             mHeaderBatteryDrawable.setColors(hdrInk, light ? 0x441C1C1E : 0x55FFFFFF, hdrInk);
         }
         if (mSim1CarrierTv != null) {
-            List<SubscriptionInfo> subs = null;
+            List<SubscriptionInfo> rawSubs = null;
             try {
-                if (mSubMgr != null) subs = mSubMgr.getActiveSubscriptionInfoList();
+                if (mSubMgr != null) rawSubs = mSubMgr.getActiveSubscriptionInfoList();
             } catch (SecurityException ignored) {}
-            int count = subs == null ? 0 : subs.size();
+            List<SubscriptionInfo> subs = new ArrayList<>();
+            int dataSubId = SubscriptionManager.getDefaultDataSubscriptionId();
+            if (rawSubs != null) {
+                for (SubscriptionInfo s : rawSubs) {
+                    boolean enabled = true;
+                    try {
+                        if (mSubMgr != null) enabled = mSubMgr.isSubscriptionEnabled(s.getSubscriptionId());
+                    } catch (Exception ignored) {}
+                    if (!enabled) continue;
+                    if (s.getSubscriptionId() == dataSubId) {
+                        subs.add(0, s);
+                    } else {
+                        subs.add(s);
+                    }
+                }
+            }
+            int count = subs.size();
             boolean airplane = isAirplaneOn();
             for (int i = 0; i < 2; i++) {
                 TextView carrier = i == 0 ? mSim1CarrierTv : secondCarrier;
@@ -2373,21 +2390,33 @@ public class IosControlCenterView extends FrameLayout implements IosControlCente
                 badge.setVisibility(visible && count > 1 ? VISIBLE : GONE);
                 badge.setTextColor(hdrInk);
                 ((GradientDrawable) badge.getBackground()).setStroke(dp(1), hdrInk);
-                String badgeTxt = sub != null && sub.getSubscriptionId() ==
-                        SubscriptionManager.getDefaultDataSubscriptionId() ? "D" : "P";
+                String badgeTxt = sub != null && sub.getSubscriptionId() == dataSubId ? "D" : "P";
                 if (!TextUtils.equals(badge.getText(), badgeTxt)) badge.setText(badgeTxt);
                 carrier.setTextColor(hdrInk);
                 signal.setImageTintList(ColorStateList.valueOf(hdrInk));
                 CharSequence name = visible ? sub.getCarrierName() : null;
+                int bars = 0;
+                if (visible && mTelMgr != null) {
+                    try {
+                        TelephonyManager subTm = mTelMgr.createForSubscriptionId(sub.getSubscriptionId());
+                        ServiceState ss = subTm.getServiceState();
+                        boolean inService = ss != null && ss.getState() == ServiceState.STATE_IN_SERVICE;
+                        if (inService) {
+                            SignalStrength strength = subTm.getSignalStrength();
+                            bars = strength == null ? 0 : Math.max(0, Math.min(4, strength.getLevel()));
+                        } else {
+                            bars = 0;
+                            name = "No Service";
+                        }
+                    } catch (SecurityException e) {
+                        bars = 0;
+                    }
+                }
                 CharSequence carrierTxt = airplane ? "Airplane Mode" : count == 0 ? "No SIM"
                         : TextUtils.isEmpty(name) ? "No Service" : name;
                 if (!TextUtils.equals(carrier.getText(), carrierTxt)) carrier.setText(carrierTxt);
-                if (visible && mTelMgr != null) {
-                    try {
-                        SignalStrength strength = mTelMgr.createForSubscriptionId(
-                                sub.getSubscriptionId()).getSignalStrength();
-                        signal.setImageLevel(strength == null ? 0 : strength.getLevel());
-                    } catch (SecurityException e) { signal.setImageLevel(i == 0 ? mSignalLevel : 0); }
+                if (visible) {
+                    signal.setImageLevel(bars);
                 }
             }
             WifiInfo wifi = isWifiOn() ? mWifiMgr.getConnectionInfo() : null;

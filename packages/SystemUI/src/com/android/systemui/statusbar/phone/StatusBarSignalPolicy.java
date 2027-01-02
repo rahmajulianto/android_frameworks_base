@@ -19,6 +19,8 @@ package com.android.systemui.statusbar.phone;
 import android.content.Context;
 import android.os.Handler;
 import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
+import com.android.systemui.statusbar.IosSignalDrawable;
 import android.util.ArraySet;
 import android.util.Log;
 
@@ -50,6 +52,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
     private final StatusBarIconController mIconController;
     private final NetworkController mNetworkController;
     private final SecurityController mSecurityController;
+    private final SubscriptionManager mSubscriptionManager;
     private final Handler mHandler = Handler.getMain();
 
     private boolean mBlockAirplane;
@@ -88,6 +91,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
         mIconController = iconController;
         mNetworkController = Dependency.get(NetworkController.class);
         mSecurityController = Dependency.get(SecurityController.class);
+        mSubscriptionManager = context.getSystemService(SubscriptionManager.class);
 
         Dependency.get(TunerService.class).addTunable(this, StatusBarIconController.ICON_BLACKLIST);
         mNetworkController.addCallback(this);
@@ -211,28 +215,7 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
         state.activityOut = activityOut && mActivityEnabled;
         state.volteId = stackedVoiceId;
 
-        // Always send a copy to maintain value type semantics
-        List<MobileIconState> icons = MobileIconState.copyStates(mMobileStates);
-        MobileIconState primary = null;
-        for (MobileIconState icon : icons) {
-            if (!icon.visible) continue;
-            if (primary == null) {
-                primary = icon;
-            } else if (primary.secondStrength < 0) {
-                primary.secondStrength = icon.strengthId;
-                if (icon.contentDescription != null) {
-                    primary.contentDescription = primary.contentDescription == null
-                            ? icon.contentDescription : primary.contentDescription + ", " + icon.contentDescription;
-                }
-                if (primary.typeId == 0 && icon.typeId != 0) {
-                    primary.typeId = icon.typeId;
-                    primary.typeContentDescription = icon.typeContentDescription;
-                }
-                primary.roaming |= icon.roaming;
-                icon.visible = false;
-            }
-        }
-        mIconController.setMobileIcons(mSlotMobile, icons);
+        pushMobileIcons();
 
         if (typeChanged) {
             WifiIconState wifiCopy = mWifiIconState.copy();
@@ -268,9 +251,76 @@ public class StatusBarSignalPolicy implements NetworkControllerImpl.SignalCallba
      * so we don't have to update the icon manager at this point, just remove the old ones
      * @param subs list of mobile subscriptions, displayed as mobile data indicators (max 8)
      */
+    private boolean isSubEnabled(int subId) {
+        if (mSubscriptionManager == null) {
+            return true;
+        }
+        try {
+            return mSubscriptionManager.isSubscriptionEnabled(subId);
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private void pushMobileIcons() {
+        // Always send a copy to maintain value type semantics
+        List<MobileIconState> icons = MobileIconState.copyStates(mMobileStates);
+        int dataSubId = SubscriptionManager.getDefaultDataSubscriptionId();
+        MobileIconState primary = null;
+        for (MobileIconState icon : icons) {
+            if (!isSubEnabled(icon.subId)) {
+                icon.visible = false;
+                continue;
+            }
+            if (!icon.visible) continue;
+            if (icon.subId == dataSubId) {
+                primary = icon;
+                break;
+            }
+        }
+        if (primary == null) {
+            for (MobileIconState icon : icons) {
+                if (!icon.visible) continue;
+                if (IosSignalDrawable.decodeBars(icon.strengthId) > 0) {
+                    primary = icon;
+                    break;
+                }
+            }
+        }
+        if (primary == null) {
+            for (MobileIconState icon : icons) {
+                if (icon.visible) {
+                    primary = icon;
+                    break;
+                }
+            }
+        }
+        if (primary != null) {
+            primary.secondStrength = -1;
+            for (MobileIconState icon : icons) {
+                if (icon == primary || !icon.visible) continue;
+                if (primary.secondStrength < 0) {
+                    primary.secondStrength = icon.strengthId;
+                    if (icon.contentDescription != null) {
+                        primary.contentDescription = primary.contentDescription == null
+                                ? icon.contentDescription : primary.contentDescription + ", " + icon.contentDescription;
+                    }
+                    if (primary.typeId == 0 && icon.typeId != 0) {
+                        primary.typeId = icon.typeId;
+                        primary.typeContentDescription = icon.typeContentDescription;
+                    }
+                    primary.roaming |= icon.roaming;
+                    icon.visible = false;
+                }
+            }
+        }
+        mIconController.setMobileIcons(mSlotMobile, icons);
+    }
+
     @Override
     public void setSubs(List<SubscriptionInfo> subs) {
         if (hasCorrectSubs(subs)) {
+            pushMobileIcons();
             return;
         }
 
