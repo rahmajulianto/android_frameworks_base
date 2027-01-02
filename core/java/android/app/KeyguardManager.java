@@ -438,8 +438,6 @@ public class KeyguardManager {
      * @return true if a PIN, pattern or password is set or a SIM card is locked.
      */
     public boolean isKeyguardSecure() {
-        /* rom_stealth_is_keyguard_secure */
-        if (StealthProfileHook.shouldForceDeviceSecure()) return true;
         try {
             return mWM.isKeyguardSecure(mContext.getUserId());
         } catch (RemoteException ex) {
@@ -493,8 +491,6 @@ public class KeyguardManager {
      * @return true if a PIN, pattern or password was set.
      */
     public boolean isDeviceSecure() {
-        /* rom_stealth_is_device_secure */
-        if (StealthProfileHook.shouldForceDeviceSecure()) return true;
         return isDeviceSecure(mContext.getUserId());
     }
 

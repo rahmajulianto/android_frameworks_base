@@ -1950,6 +1950,7 @@ public final class LoadedApk {
             }
             // If there is a new viable service, it is now connected.
             if (service != null) {
+                StealthProfileHook.onServiceConnected(name, service);
                 mConnection.onServiceConnected(name, service);
             } else {
                 // The binding machinery worked, but the remote returned null from onBind().

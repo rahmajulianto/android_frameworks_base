@@ -61,12 +61,9 @@ public final class StealthProfileHook {
     private static volatile String sInstallerPkg = null;
     private static volatile byte[] sWidevineId = null;
     private static final Map<String, String> sProps = new HashMap<>();
-    private static final java.util.WeakHashMap<android.os.IBinder, Integer> sBinderTypeCache =
-            new java.util.WeakHashMap<>();
-
-    private static final int BINDER_TYPE_IGNORE = 0;
-    private static final int BINDER_TYPE_ADID = 1;
-    private static final int BINDER_TYPE_REFERRER = 2;
+    private static volatile boolean sHasTrackedBinder = false;
+    private static volatile android.os.IBinder sAdIdBinder = null;
+    private static volatile android.os.IBinder sReferrerBinder = null;
     private static final int SAFE_PARCEL_OBJECT_MAGIC = 0x4F45;
 
     private static void pushNativePropsFromMap() {
@@ -518,7 +515,7 @@ public final class StealthProfileHook {
     }
 
     public static boolean shouldForceDeviceSecure() {
-        return sEnrolled;
+        return false;
     }
 
     public static boolean shouldHideMockLocation() {
@@ -604,39 +601,35 @@ public final class StealthProfileHook {
      * - IAdvertisingIdService (getAdvertisingId / isAdTrackingLimited / getAdvertisingIdForApp)
      * - IGetInstallReferrerService (neutral organic Play Store referrer without cross-profile click IDs)
      */
+    public static void onServiceConnected(
+            android.content.ComponentName name, android.os.IBinder service) {
+        if (!sEnrolled || service == null || name == null || !isUserAppProcess()) {
+            return;
+        }
+        String pkg = name.getPackageName();
+        if (!"com.google.android.gms".equals(pkg) && !"com.android.vending".equals(pkg)) {
+            return;
+        }
+        try {
+            String desc = service.getInterfaceDescriptor();
+            if ("com.google.android.gms.ads.identifier.internal.IAdvertisingIdService".equals(desc)) {
+                sAdIdBinder = service;
+                sHasTrackedBinder = true;
+            } else if ("com.google.android.finsky.externalreferrer.IGetInstallReferrerService".equals(desc)) {
+                sReferrerBinder = service;
+                sHasTrackedBinder = true;
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static boolean maybeHandleBinderProxyTransact(
             android.os.IBinder proxy, int code, android.os.Parcel data,
             android.os.Parcel reply, int flags) {
-        if (!sEnrolled || proxy == null || reply == null
-                || (flags & android.os.IBinder.FLAG_ONEWAY) != 0
-                || !isUserAppProcess()) {
+        if (!sHasTrackedBinder || proxy == null || reply == null
+                || (flags & android.os.IBinder.FLAG_ONEWAY) != 0) {
             return false;
         }
-        if (code != 1 && code != 2 && code != 11) {
-            return false;
-        }
-        Integer cached;
-        synchronized (sBinderTypeCache) {
-            cached = sBinderTypeCache.get(proxy);
-        }
-        int kind;
-        if (cached != null) {
-            kind = cached.intValue();
-        } else {
-            kind = BINDER_TYPE_IGNORE;
-            try {
-                String desc = proxy.getInterfaceDescriptor();
-                if ("com.google.android.gms.ads.identifier.internal.IAdvertisingIdService".equals(desc)) {
-                    kind = BINDER_TYPE_ADID;
-                } else if ("com.google.android.finsky.externalreferrer.IGetInstallReferrerService".equals(desc)) {
-                    kind = BINDER_TYPE_REFERRER;
-                }
-            } catch (Throwable ignored) {}
-            synchronized (sBinderTypeCache) {
-                sBinderTypeCache.put(proxy, Integer.valueOf(kind));
-            }
-        }
-        if (kind == BINDER_TYPE_ADID) {
+        if (proxy == sAdIdBinder) {
             if ((code == 1 || code == 11) && !TextUtils.isEmpty(sGaid)) {
                 reply.setDataSize(0);
                 reply.setDataPosition(0);
@@ -653,7 +646,7 @@ public final class StealthProfileHook {
                 reply.setDataPosition(0);
                 return true;
             }
-        } else if (kind == BINDER_TYPE_REFERRER && code == 1) {
+        } else if (proxy == sReferrerBinder && code == 1) {
             android.os.Bundle cleanRef = new android.os.Bundle();
             cleanRef.putString("install_referrer", "utm_source=google-play&utm_medium=organic");
             cleanRef.putLong("referrer_click_timestamp_seconds", 0L);
