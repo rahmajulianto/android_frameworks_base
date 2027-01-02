@@ -117,7 +117,8 @@ public final class AlwaysStrongEngine {
             if (leafCa != null && leafCa.getNotAfter() != null) {
                 SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
                 df.setTimeZone(TimeZone.getTimeZone("UTC"));
-                sb.append(" exp ").append(df.format(leafCa.getNotAfter()));
+                boolean expired = leafCa.getNotAfter().before(new Date());
+                sb.append(expired ? " EXPIRED " : " exp ").append(df.format(leafCa.getNotAfter()));
             }
             return sb.toString();
         }
@@ -940,14 +941,40 @@ public final class AlwaysStrongEngine {
 
     /** Public validator usable by Settings UI before saving keybox.xml. */
     public static KeyboxBundle parseKeyboxXml(String xml) {
-        KeyboxEntry ec = null;
-        KeyboxEntry rsa = null;
         if (xml == null || xml.trim().isEmpty()) {
             return new KeyboxBundle(null, null);
         }
+        String sanitized = sanitizeKeyboxXml(xml);
+        KeyboxBundle parsed = parseKeyboxWithPullParser(sanitized);
+        if (parsed.isEmpty()) {
+            // Fallback for keyboxes with unescaped '&' in DeviceID, malformed comments, or loose tags
+            parsed = parseKeyboxLenient(sanitized);
+        }
+        return parsed;
+    }
+
+    private static String sanitizeKeyboxXml(String xml) {
+        String s = xml;
+        if (!s.isEmpty() && s.charAt(0) == '\uFEFF') {
+            s = s.substring(1);
+        }
+        s = s.trim();
+        int firstLt = s.indexOf('<');
+        if (firstLt > 0) {
+            s = s.substring(firstLt);
+        }
+        // Escape bare '&' that are not already XML entities (common in DeviceID strings)
+        s = s.replaceAll("&(?!(?:amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);)", "&amp;");
+        return s;
+    }
+
+    private static KeyboxBundle parseKeyboxWithPullParser(String xml) {
+        KeyboxEntry ec = null;
+        KeyboxEntry rsa = null;
         try {
             XmlPullParser parser = Xml.newPullParser();
             parser.setInput(new StringReader(xml));
+            boolean inKey = false;
             String currentAlg = null;
             PrivateKey currentKey = null;
             List<X509Certificate> currentChain = null;
@@ -958,28 +985,39 @@ public final class AlwaysStrongEngine {
                 if (event == XmlPullParser.START_TAG) {
                     String tag = parser.getName();
                     if ("Key".equalsIgnoreCase(tag)) {
+                        inKey = true;
                         currentAlg = parser.getAttributeValue(null, "algorithm");
                         currentKey = null;
                         currentChain = new ArrayList<>();
-                    } else if ("PrivateKey".equalsIgnoreCase(tag) && currentAlg != null) {
+                    } else if ("PrivateKey".equalsIgnoreCase(tag) && inKey) {
                         String pem = parser.nextText();
-                        currentKey = decodePrivateKey(pem, currentAlg);
-                    } else if ("Certificate".equalsIgnoreCase(tag) && currentChain != null) {
+                        try {
+                            currentKey = decodePrivateKey(pem, currentAlg);
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Failed to decode PrivateKey (" + currentAlg + ")", t);
+                        }
+                    } else if ("Certificate".equalsIgnoreCase(tag) && inKey && currentChain != null) {
                         String pem = parser.nextText();
-                        X509Certificate cert = decodeCertificate(cf, pem);
-                        if (cert != null) {
-                            currentChain.add(cert);
+                        try {
+                            X509Certificate cert = decodeCertificate(cf, pem);
+                            if (cert != null) {
+                                currentChain.add(cert);
+                            }
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Failed to decode Certificate (" + currentAlg + ")", t);
                         }
                     }
                 } else if (event == XmlPullParser.END_TAG) {
                     if ("Key".equalsIgnoreCase(parser.getName())) {
                         if (currentKey != null && currentChain != null && !currentChain.isEmpty()) {
-                            if ("ecdsa".equalsIgnoreCase(currentAlg) || "ec".equalsIgnoreCase(currentAlg)) {
+                            String alg = resolveKeyAlg(currentAlg, currentKey);
+                            if ("ec".equals(alg) && ec == null) {
                                 ec = new KeyboxEntry(currentKey, currentChain);
-                            } else if ("rsa".equalsIgnoreCase(currentAlg)) {
+                            } else if ("rsa".equals(alg) && rsa == null) {
                                 rsa = new KeyboxEntry(currentKey, currentChain);
                             }
                         }
+                        inKey = false;
                         currentAlg = null;
                         currentKey = null;
                         currentChain = null;
@@ -988,63 +1026,170 @@ public final class AlwaysStrongEngine {
                 event = parser.next();
             }
         } catch (Throwable t) {
-            Log.w(TAG, "Failed to parse keybox.xml", t);
+            Log.w(TAG, "XmlPullParser failed on keybox.xml", t);
         }
         return new KeyboxBundle(ec, rsa);
     }
 
+    private static KeyboxBundle parseKeyboxLenient(String xml) {
+        KeyboxEntry ec = null;
+        KeyboxEntry rsa = null;
+        try {
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            java.util.regex.Pattern keyPat = java.util.regex.Pattern.compile(
+                    "<Key\\b([^>]*)>(.*?)</Key>",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
+            java.util.regex.Pattern algPat = java.util.regex.Pattern.compile(
+                    "algorithm\\s*=\\s*[\"']([^\"']+)[\"']",
+                    java.util.regex.Pattern.CASE_INSENSITIVE);
+            java.util.regex.Pattern pkPat = java.util.regex.Pattern.compile(
+                    "<PrivateKey\\b[^>]*>(.*?)</PrivateKey>",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
+            java.util.regex.Pattern certPat = java.util.regex.Pattern.compile(
+                    "<Certificate\\b[^>]*>(.*?)</Certificate>",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
+
+            java.util.regex.Matcher km = keyPat.matcher(xml);
+            while (km.find()) {
+                String attrs = km.group(1);
+                String body = km.group(2);
+                String algHint = null;
+                java.util.regex.Matcher am = algPat.matcher(attrs);
+                if (am.find()) {
+                    algHint = am.group(1).trim();
+                }
+                PrivateKey pk = null;
+                java.util.regex.Matcher pkm = pkPat.matcher(body);
+                if (pkm.find()) {
+                    try {
+                        pk = decodePrivateKey(pkm.group(1), algHint);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Lenient PrivateKey decode failed (" + algHint + ")", t);
+                    }
+                }
+                if (pk == null) continue;
+                List<X509Certificate> chain = new ArrayList<>();
+                java.util.regex.Matcher cm = certPat.matcher(body);
+                while (cm.find()) {
+                    try {
+                        X509Certificate cert = decodeCertificate(cf, cm.group(1));
+                        if (cert != null) chain.add(cert);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Lenient Certificate decode failed (" + algHint + ")", t);
+                    }
+                }
+                if (chain.isEmpty()) continue;
+                String alg = resolveKeyAlg(algHint, pk);
+                if ("ec".equals(alg) && ec == null) {
+                    ec = new KeyboxEntry(pk, chain);
+                } else if ("rsa".equals(alg) && rsa == null) {
+                    rsa = new KeyboxEntry(pk, chain);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Lenient keybox parser failed", t);
+        }
+        return new KeyboxBundle(ec, rsa);
+    }
+
+    private static String resolveKeyAlg(String algHint, PrivateKey key) {
+        if (algHint != null) {
+            String low = algHint.trim().toLowerCase(java.util.Locale.US);
+            if ("ecdsa".equals(low) || "ec".equals(low)) return "ec";
+            if ("rsa".equals(low)) return "rsa";
+        }
+        if (key != null && key.getAlgorithm() != null) {
+            String low = key.getAlgorithm().toLowerCase(java.util.Locale.US);
+            if (low.contains("rsa")) return "rsa";
+            if (low.contains("ec")) return "ec";
+        }
+        return "ec";
+    }
+
+    private static PrivateKey wrapSec1EcToPrivateKey(byte[] der) throws Exception {
+        // Find [0] curve OID inside SEC1 ECPrivateKey sequence; fallback to prime256v1
+        byte[] curveOid = new byte[]{0x06, 0x08, 0x2A, (byte) 0x86, 0x48, (byte) 0xCE, 0x3D, 0x03, 0x01, 0x07};
+        for (int[] e : splitSequenceElements(der)) {
+            if ((der[e[0]] & 0xFF) == 0xA0) {
+                int[] inner = readDerHeader(der, e[0]);
+                curveOid = sliceRange(der, inner[0], inner[1]);
+                break;
+            }
+        }
+        byte[] ecAlgId = derTlv(0x30, concat(
+                new byte[]{0x06, 0x07, 0x2A, (byte) 0x86, 0x48, (byte) 0xCE, 0x3D, 0x02, 0x01},
+                curveOid));
+        byte[] pkcs8 = derTlv(0x30, concat(
+                new byte[]{0x02, 0x01, 0x00},
+                ecAlgId,
+                derTlv(0x04, der)));
+        return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
+    }
+
+    private static PrivateKey wrapPkcs1RsaToPrivateKey(byte[] der) throws Exception {
+        byte[] rsaAlgId = derTlv(0x30, new byte[]{
+                0x06, 0x09, 0x2A, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xF7, 0x0D, 0x01, 0x01, 0x01,
+                0x05, 0x00});
+        byte[] pkcs8 = derTlv(0x30, concat(
+                new byte[]{0x02, 0x01, 0x00},
+                rsaAlgId,
+                derTlv(0x04, der)));
+        return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
+    }
+
     public static PrivateKey decodePrivateKey(String pem, String algHint) throws Exception {
         if (pem == null) return null;
-        boolean isSec1Ec = pem.contains("BEGIN EC PRIVATE KEY");
-        boolean isPkcs1Rsa = pem.contains("BEGIN RSA PRIVATE KEY");
+        String upper = pem.toUpperCase(java.util.Locale.US);
+        boolean isSec1Ec = upper.contains("BEGIN EC PRIVATE KEY");
+        boolean isPkcs1Rsa = upper.contains("BEGIN RSA PRIVATE KEY");
         String cleaned = pem
-                .replaceAll("-----BEGIN [^-]+-----", "")
-                .replaceAll("-----END [^-]+-----", "")
+                .replaceAll("(?i)-----BEGIN [^-]+-----", "")
+                .replaceAll("(?i)-----END [^-]+-----", "")
                 .replaceAll("\\s+", "");
+        if (cleaned.isEmpty()) return null;
         byte[] der = Base64.decode(cleaned, Base64.DEFAULT);
 
         if (isSec1Ec) {
-            // Find [0] curve OID inside SEC1 ECPrivateKey sequence; fallback to prime256v1
-            byte[] curveOid = new byte[]{0x06, 0x08, 0x2A, (byte) 0x86, 0x48, (byte) 0xCE, 0x3D, 0x03, 0x01, 0x07};
-            for (int[] e : splitSequenceElements(der)) {
-                if ((der[e[0]] & 0xFF) == 0xA0) {
-                    int[] inner = readDerHeader(der, e[0]);
-                    curveOid = sliceRange(der, inner[0], inner[1]);
-                    break;
-                }
+            try {
+                return wrapSec1EcToPrivateKey(der);
+            } catch (Throwable ignored) {
+                return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(der));
             }
-            byte[] ecAlgId = derTlv(0x30, concat(
-                    new byte[]{0x06, 0x07, 0x2A, (byte) 0x86, 0x48, (byte) 0xCE, 0x3D, 0x02, 0x01},
-                    curveOid));
-            byte[] pkcs8 = derTlv(0x30, concat(
-                    new byte[]{0x02, 0x01, 0x00},
-                    ecAlgId,
-                    derTlv(0x04, der)));
-            return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
         } else if (isPkcs1Rsa) {
-            byte[] rsaAlgId = derTlv(0x30, new byte[]{
-                    0x06, 0x09, 0x2A, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xF7, 0x0D, 0x01, 0x01, 0x01,
-                    0x05, 0x00});
-            byte[] pkcs8 = derTlv(0x30, concat(
-                    new byte[]{0x02, 0x01, 0x00},
-                    rsaAlgId,
-                    derTlv(0x04, der)));
-            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
+            try {
+                return wrapPkcs1RsaToPrivateKey(der);
+            } catch (Throwable ignored) {
+                return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+            }
         } else {
-            String alg = ("rsa".equalsIgnoreCase(algHint)) ? "RSA" : "EC";
-            return KeyFactory.getInstance(alg).generatePrivate(new PKCS8EncodedKeySpec(der));
+            boolean hintRsa = algHint != null && algHint.trim().equalsIgnoreCase("rsa");
+            String firstAlg = hintRsa ? "RSA" : "EC";
+            String secondAlg = hintRsa ? "EC" : "RSA";
+            try {
+                return KeyFactory.getInstance(firstAlg).generatePrivate(new PKCS8EncodedKeySpec(der));
+            } catch (Throwable ignored) {}
+            try {
+                return KeyFactory.getInstance(secondAlg).generatePrivate(new PKCS8EncodedKeySpec(der));
+            } catch (Throwable ignored) {}
+            try {
+                return hintRsa ? wrapPkcs1RsaToPrivateKey(der) : wrapSec1EcToPrivateKey(der);
+            } catch (Throwable ignored) {}
+            return hintRsa ? wrapSec1EcToPrivateKey(der) : wrapPkcs1RsaToPrivateKey(der);
         }
     }
 
     private static X509Certificate decodeCertificate(CertificateFactory cf, String pem)
             throws Exception {
         if (pem == null || pem.trim().isEmpty()) return null;
-        String normalized = pem.trim();
-        if (!normalized.contains("BEGIN CERTIFICATE")) {
-            normalized = "-----BEGIN CERTIFICATE-----\n" + normalized + "\n-----END CERTIFICATE-----";
-        }
-        return (X509Certificate) cf.generateCertificate(
-                new ByteArrayInputStream(normalized.getBytes(StandardCharsets.UTF_8)));
+        // Strip PEM headers/footers and all whitespace/indentation so indented PEM (e.g. Yurikey)
+        // and raw Base64 DER certificates both decode reliably on Android 10 Conscrypt.
+        String cleaned = pem
+                .replaceAll("(?i)-----BEGIN [^-]+-----", "")
+                .replaceAll("(?i)-----END [^-]+-----", "")
+                .replaceAll("\\s+", "");
+        if (cleaned.isEmpty()) return null;
+        byte[] der = Base64.decode(cleaned, Base64.DEFAULT);
+        return (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(der));
     }
 
     // ---- Native RKP Manufacturer Auto-Match (OID 1.3.6.1.4.1.11129.2.1.30 CBOR map[3] & map[8]) ----
@@ -1234,6 +1379,7 @@ public final class AlwaysStrongEngine {
                 || "com.sukisu.ultra".equals(pkg)
                 || "com.resukisu.resukisu".equals(pkg)
                 || "org.bakasu.bakasu".equals(pkg)
+                || "me.yuki.fina".equals(pkg)
                 || "me.bmax.apatch".equals(pkg)
                 || "com.topjohnwu.magisk".equals(pkg)
                 || "io.github.huskydg.magisk".equals(pkg)
