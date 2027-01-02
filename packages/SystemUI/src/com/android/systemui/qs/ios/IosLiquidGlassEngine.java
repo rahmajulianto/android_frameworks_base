@@ -106,11 +106,14 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     /** The glass shader takes up to a quarter off bright pixels. */
     private static final float SHEET_GAIN = 0.12f;
     private static final float[] SRGB_TO_LINEAR = new float[256];
+    private static final float[] LINEAR_TO_SRGB = new float[256];
     static {
         for (int i = 0; i < 256; i++) {
             float c = i / 255f;
             SRGB_TO_LINEAR[i] = c <= 0.04045f ? c / 12.92f
                     : (float) Math.pow((c + 0.055f) / 1.055f, 2.4);
+            LINEAR_TO_SRGB[i] = c <= 0.0031308f ? c * 12.92f
+                    : (float) (1.055 * Math.pow(c, 1.0 / 2.4) - 0.055);
         }
     }
     private volatile Bitmap mWallpaperSharp;
@@ -272,9 +275,13 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
      * @param wallpaper how much of the static wallpaper covers the app, 0..1
      */
     void setCurtainState(boolean active, float wallpaper) {
+        float nextWall = active ? wallpaper : 0f;
+        if (mCurtainActive == active && Math.abs(mCurtainWallpaper - nextWall) < 0.001f) {
+            return;
+        }
         mCurtainActive = active;
-        mCurtainWallpaper = active ? wallpaper : 0f;
-        // A moving card keeps its display list, so its wallpaper sample must be drawn again.
+        mCurtainWallpaper = nextWall;
+        // Only invalidate when curtain state or wallpaper blend weight actually changes.
         synchronized (mCards) {
             for (int i = 0; i < mPanelCards.size(); i++) {
                 IosLiquidGlassDrawable card = mPanelCards.get(i).get();
@@ -351,14 +358,20 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
         return (weight > 0.99f || app != null) && (weight < 0.01f || wall != null);
     }
 
+    private static float srgbToLinearFast(float v) {
+        if (v <= 0f) return 0f;
+        if (v >= 1f) return 1f;
+        return SRGB_TO_LINEAR[(int) (v * 255f + 0.5f)];
+    }
+
     /** How a linear app luminance looks through the sheet: glass gain, then its veils. */
     private float behindSheet(float linear) {
         if (!isSystemDarkMode()) {
             float seen = linearToSrgb(linear) * (1f - SHEET_GAIN * linear);
-            return (float) Math.pow(seen + (1f - seen) * mCurtainVeil, 2.2);
+            return srgbToLinearFast(seen + (1f - seen) * mCurtainVeil);
         }
         float keep = (1f - SHEET_GAIN * linear) * (1f - sheetVeil()) * (1f - mCurtainVeil);
-        return linear * (float) Math.pow(keep, 2.2);
+        return linear * srgbToLinearFast(keep);
     }
 
     /** Only the dark theme dims the app behind the sheet. */
@@ -382,8 +395,9 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     }
 
     static float linearToSrgb(float v) {
-        v = Math.max(0f, Math.min(1f, v));
-        return v <= 0.0031308f ? v * 12.92f : (float) (1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+        if (v <= 0f) return 0f;
+        if (v >= 1f) return 1f;
+        return LINEAR_TO_SRGB[(int) (v * 255f + 0.5f)];
     }
 
     /** Average luminance per grid cell. Worker thread. */
@@ -727,30 +741,45 @@ public final class IosLiquidGlassEngine implements LumaGlassConfig.Listener {
     }
 
     public void beginCapture() {
-        setUnlocked(true);
-        endCapture();
+        mUnlocked = true;
+        final boolean nativeLive = isNativeLiveBlurEnabled();
+        if (!nativeLive) {
+            endCapture();
+        } else {
+            ++mSession;
+            mLiveTickScheduled = false;
+            mMainHandler.removeCallbacks(mLiveRefreshTick);
+        }
         mCaptureStarted = android.os.SystemClock.uptimeMillis();
-        android.app.ActivityManager.RunningTaskInfo top =
-                com.android.systemui.shared.system.ActivityManagerWrapper.getInstance().getRunningTask();
-        mOverApp = top == null || top.configuration.windowConfiguration.getActivityType()
-                != android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
-                || WallpaperManager.getInstance(mAppCtx).getWallpaperInfo() != null;
-        mLiveBackdropLight = mOverApp
-                ? com.android.systemui.Dependency.get(com.android.systemui.statusbar.phone.LightBarController.class)
-                        .hasLightStatusBar()
-                : mHomeWallpaperLight;
-        refreshTintSetting();
-        if (isNativeLiveBlurEnabled()) {
+        // Fast non-blocking UI-thread seed; move all Binder IPCs (ATM/Wallpaper/Settings) off main thread.
+        mOverApp = true;
+        mLiveBackdropLight = com.android.systemui.Dependency
+                .get(com.android.systemui.statusbar.phone.LightBarController.class)
+                .hasLightStatusBar();
+        if (nativeLive) {
             mLiveCaptureActive = true;
             mLiveBackdropBlur = null;
             mLiveGlassBlur = null;
             mLiveGlassShader = null;
             final int session = mSession;
             mWorkerHandler.post(() -> {
+                if (session != mSession) return;
+                refreshTintSetting();
+                boolean overApp = true;
+                try {
+                    android.app.ActivityManager.RunningTaskInfo top =
+                            com.android.systemui.shared.system.ActivityManagerWrapper.getInstance().getRunningTask();
+                    overApp = top == null || top.configuration.windowConfiguration.getActivityType()
+                            != android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
+                            || WallpaperManager.getInstance(mAppCtx).getWallpaperInfo() != null;
+                } catch (Throwable ignored) {}
+                mOverApp = overApp;
+                if (!overApp) mLiveBackdropLight = mHomeWallpaperLight;
                 if (session == mSession) measureApp(session);
             });
             return;
         }
+        refreshTintSetting();
         mLiveCaptureActive = true;
         final int id = mSession;
         if (android.app.ActivityManager.isLowRamDeviceStatic()

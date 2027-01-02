@@ -85,6 +85,9 @@ public class IosNotificationCurtainView extends FrameLayout {
     private float mShortcutAlpha = 1f;
     private int mFlashInk;
     private int mCamInk;
+    private boolean mInkDirty = true;
+    private float mLastInkReveal = -1f;
+    private boolean mDepthClearedForCurtain = false;
 
     /** Follows the real torch, including changes made by the QS tile or by other apps. */
     private final CameraManager.TorchCallback mTorchCallback = new CameraManager.TorchCallback() {
@@ -120,6 +123,7 @@ public class IosNotificationCurtainView extends FrameLayout {
             };
 
     private final Runnable mBackdropChanged = () -> {
+        mInkDirty = true;
         if (getVisibility() == VISIBLE) applyReveal();
     };
 
@@ -142,7 +146,6 @@ public class IosNotificationCurtainView extends FrameLayout {
         mCamBtn.setContentDescription(ctx.getString(R.string.accessibility_camera_button));
         addView(mCamBtn, new LayoutParams(0, 0, Gravity.BOTTOM | Gravity.END));
 
-        findTorch();
         updateLayoutForOrientation();
         updateTorchButton();
         updateShortcutInk();
@@ -299,11 +302,15 @@ public class IosNotificationCurtainView extends FrameLayout {
 
     public void prepareForOpen() {
         updateLayoutForOrientation();
-        registerTorch();
+        if (!mTorchRegistered) mHandler.post(this::registerTorch);
         mGestureNav = getResources().getInteger(
                 com.android.internal.R.integer.config_navBarInteractionMode) == 2;
+        mInkDirty = true;
+        mLastInkReveal = -1f;
         mGlassEngine.onReady(mBackdropChanged);
-        mGlassEngine.ensureWallpaperAsync(mBackdropChanged);
+        if (!mGlassEngine.isNativeLiveBlurEnabled()) {
+            mGlassEngine.ensureWallpaperAsync(mBackdropChanged);
+        }
         mCompactClock.refreshTime();
     }
 
@@ -333,15 +340,24 @@ public class IosNotificationCurtainView extends FrameLayout {
 
     private void applyReveal() {
         float p = mReveal;
+        boolean active = p > 0f;
         // The blur covers only the sheet, see getSheetRegion(). The app below its edge stays sharp.
-        NotificationShadeDepthController.get(mCtx).setShadeExpansion(this, 0f);
-        mGlassEngine.setCurtainState(p > 0f, 0f);
+        if (active != mDepthClearedForCurtain) {
+            mDepthClearedForCurtain = active;
+            NotificationShadeDepthController.get(mCtx).setShadeExpansion(this, 0f);
+        }
+        mGlassEngine.setCurtainState(active, 0f);
 
         float offset = (p - 1f) * sheetHeight();
         mCompactClock.setTranslationY(offset);
         mFlashBtn.setTranslationY(offset);
         mCamBtn.setTranslationY(offset);
-        if (p > 0f) updateInk(offset);
+        if (active && (mInkDirty || p >= 0.995f && mLastInkReveal < 0.995f
+                || Math.abs(p - mLastInkReveal) >= 0.18f)) {
+            mInkDirty = false;
+            mLastInkReveal = p;
+            updateInk(offset);
+        }
         invalidate();
     }
 
@@ -394,7 +410,7 @@ public class IosNotificationCurtainView extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        registerTorch();
+        if (!mTorchRegistered) mHandler.post(this::registerTorch);
         Dependency.get(ConfigurationController.class).addCallback(mConfigListener);
     }
 
@@ -419,32 +435,41 @@ public class IosNotificationCurtainView extends FrameLayout {
 
         boolean moving = p < 0.999f;
         float bottom = p * h;
-        if (moving) {
-            float settle = settle();
-            for (int i = 4; i < 8; i++) mSheetRadii[i] = dp(SHEET_CORNER_DP) * (1f - settle);
-            mSheetRect.set(0f, Math.min(0f, bottom - 2f * dp(SHEET_CORNER_DP)), w, bottom);
-            mSheetPath.rewind();
-            mSheetPath.addRoundRect(mSheetRect, mSheetRadii, Path.Direction.CW);
-        }
+        float cornerR = moving ? dp(SHEET_CORNER_DP) * (1f - settle()) : 0f;
+        // Shift top edge up by -cornerR so top corners sit outside the viewport and Skia uses its
+        // fast GPU RRect shader instead of CPU SW Path Mask rasterization on every drag frame.
+        float rrectTop = Math.min(-cornerR, bottom - 2f * cornerR);
 
         if (!mGlassEngine.isNativeLiveBlurEnabled()) {
-            // Without compositor blur the sheet shows the blurred snapshot taken before the pull.
             int save = canvas.save();
-            if (moving) canvas.clipPath(mSheetPath);
+            if (moving) {
+                for (int i = 4; i < 8; i++) mSheetRadii[i] = cornerR;
+                mSheetRect.set(0f, Math.min(0f, bottom - 2f * dp(SHEET_CORNER_DP)), w, bottom);
+                mSheetPath.rewind();
+                mSheetPath.addRoundRect(mSheetRect, mSheetRadii, Path.Direction.CW);
+                canvas.clipPath(mSheetPath);
+            }
             mGlassEngine.drawBackdrop(canvas, w, h, 1f);
             canvas.restoreToCount(save);
         }
         float veil = 1f - (1f - mGlassEngine.sheetVeil()) * (1f - mBrightVeil);
         int tone = mGlassEngine.isSystemDarkMode() ? 0 : 255;
         mVeilPaint.setColor(Color.argb(Math.round(255f * veil), tone, tone, tone));
-        if (moving) canvas.drawPath(mSheetPath, mVeilPaint);
-        else canvas.drawRect(0f, 0f, w, h, mVeilPaint);
+        if (moving) {
+            if (cornerR > 0.5f) canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mVeilPaint);
+            else canvas.drawRect(0f, 0f, w, bottom, mVeilPaint);
+        } else {
+            canvas.drawRect(0f, 0f, w, h, mVeilPaint);
+        }
         if (!moving) return;
 
         // The edge fades out where it would meet the edge of the screen.
         float edge = Math.min(smooth(0f, 0.06f, p), 1f - smooth(0.94f, 0.999f, p));
-        mEdgePaint.setColor(Color.argb(Math.round(76f * edge), 255, 255, 255));
-        canvas.drawPath(mSheetPath, mEdgePaint);
+        if (edge > 0.004f) {
+            mEdgePaint.setColor(Color.argb(Math.round(76f * edge), 255, 255, 255));
+            if (cornerR > 0.5f) canvas.drawRoundRect(0f, rrectTop, w, bottom, cornerR, cornerR, mEdgePaint);
+            else canvas.drawRect(0f, 0f, w, bottom, mEdgePaint);
+        }
         if (mGestureNav && edge > 0f) {
             float barW = dp(HOME_BAR_WIDTH_DP), barH = dp(HOME_BAR_HEIGHT_DP);
             float y = bottom - dp(HOME_BAR_BOTTOM_DP);

@@ -261,16 +261,24 @@ public class NotificationPanelView extends PanelView implements
     private static final float NC_CLOSE_CENTER_DP = 25.9f;
     private static final float NC_CLOSE_END_DP = 27.2f;
     private static final float NC_CLOSE_SIZE_DP = 37.3f;
+    private static android.graphics.Typeface sNcTitleFont;
+    private static boolean sNcTitleFontLoaded;
     private View mStyledNcHeader;
     private int mNcStatusInk = -1;
     private int mNcHeaderInk = -1;
     private boolean mNcPreDrawAdded;
-    // The depth controller keeps the arrays it was given, so the next frame uses the other set.
-    private final float[] mGlassNext = new float[10];
-    private float[] mGlassSent;
+    private boolean mGlassUpdatedInPreDraw;
+    // Double-buffered region pools so zero ArrayList/float[] allocations happen per drag frame.
+    private final float[][] mGlassPoolA = new float[15][10];
+    private final float[][] mGlassPoolB = new float[15][10];
+    private final java.util.ArrayList<float[]> mGlassList = new java.util.ArrayList<>(15);
+    private final int[] mCardPosTmp = new int[2];
+    private int mGlassPoolFlip;
+    private boolean mGlassActiveSent;
     /** Cards move without the panel being redrawn, so their blur follows on every frame. */
     private final ViewTreeObserver.OnPreDrawListener mNcPreDraw = () -> {
         updateNotificationGlass();
+        mGlassUpdatedInPreDraw = true;
         return true;
     };
     protected NotificationsQuickSettingsContainer mNotificationContainerParent;
@@ -3077,30 +3085,40 @@ public class NotificationPanelView extends PanelView implements
         boolean open = mIosNcCurtain != null && mIosNcCurtain.isShown()
                 && IosLiquidGlassEngine.get(getContext()).isNativeLiveBlurEnabled();
         if (!open) {
-            if (mGlassSent == null) return;
-            mGlassSent = null;
+            if (!mGlassActiveSent) return;
+            mGlassActiveSent = false;
             NotificationShadeDepthController.get(getContext()).setGlassRegions(this, null, false);
             return;
         }
-        mIosNcCurtain.getSheetRegion(mGlassNext);
+        float[][] pool = (mGlassPoolFlip == 0) ? mGlassPoolA : mGlassPoolB;
+        mGlassPoolFlip ^= 1;
+        float[] sheet = pool[0];
+        mIosNcCurtain.getSheetRegion(sheet);
         if (mNotificationStackScroller != null) {
             mIosNcCurtain.setCardsBottom(mNotificationStackScroller.getY()
                     + mNotificationStackScroller.getBottomMostNotificationBottom());
         }
-        mGlassSent = mGlassNext.clone();
-        java.util.ArrayList<float[]> glass = new java.util.ArrayList<>();
-        glass.add(mGlassSent);
+        mGlassList.clear();
+        mGlassList.add(sheet);
         if (mIosNcCurtain.getReveal() >= 0.995f) {
-            addCardGlass(glass);
+            addCardGlass(mGlassList, pool, sheet[0]);
         }
-        NotificationShadeDepthController.get(getContext()).setGlassRegions(this, glass, false);
+        mGlassActiveSent = true;
+        NotificationShadeDepthController.get(getContext()).setGlassRegions(this, mGlassList, false);
     }
 
     /** Every fully visible card bends what is behind its edge, like a control does. */
-    private void addCardGlass(java.util.List<float[]> glass) {
+    private void addCardGlass(java.util.List<float[]> glass, float[][] pool, float blurRadius) {
         if (mNotificationStackScroller == null || mNotificationStackScroller.getAlpha() < 0.99f
                 || mNotificationStackScroller.getVisibility() != View.VISIBLE) return;
-        int[] pos = new int[2];
+        final float d = getResources().getDisplayMetrics().density;
+        final float ix = com.android.systemui.statusbar.notification.row
+                .NotificationBackgroundView.IOS_CARD_INSET_X_DP * d;
+        final float iy = com.android.systemui.statusbar.notification.row
+                .NotificationBackgroundView.IOS_CARD_INSET_Y_DP * d;
+        final float maxCorner = com.android.systemui.statusbar.notification.row
+                .NotificationBackgroundView.IOS_CARD_CORNER_DP * d;
+        int[] pos = mCardPosTmp;
         for (int i = 0; i < mNotificationStackScroller.getChildCount() && glass.size() < 14; i++) {
             View child = mNotificationStackScroller.getChildAt(i);
             if (!(child instanceof ExpandableNotificationRow)
@@ -3111,16 +3129,16 @@ public class NotificationPanelView extends PanelView implements
                     || row.getAlpha() < 0.99f || row.getScaleX() != 1f) continue;
             row.getLocationInWindow(pos);
             float x = pos[0] + row.getTranslation();
-            // Same shape as the card itself, see NotificationBackgroundView.
-            float d = getResources().getDisplayMetrics().density;
-            float ix = com.android.systemui.statusbar.notification.row
-                    .NotificationBackgroundView.IOS_CARD_INSET_X_DP * d;
-            float iy = com.android.systemui.statusbar.notification.row
-                    .NotificationBackgroundView.IOS_CARD_INSET_Y_DP * d;
-            float r = Math.min(height / 2f - iy, com.android.systemui.statusbar.notification.row
-                    .NotificationBackgroundView.IOS_CARD_CORNER_DP * d);
-            glass.add(new float[] {mGlassSent[0], 1f, x + ix, pos[1] + iy,
-                    x + row.getWidth() - ix, pos[1] + height - iy, r, r, r, r});
+            float r = Math.min(height / 2f - iy, maxCorner);
+            float[] dst = pool[glass.size()];
+            dst[0] = blurRadius;
+            dst[1] = 1f;
+            dst[2] = x + ix;
+            dst[3] = pos[1] + iy;
+            dst[4] = x + row.getWidth() - ix;
+            dst[5] = pos[1] + height - iy;
+            dst[6] = dst[7] = dst[8] = dst[9] = r;
+            glass.add(dst);
         }
     }
 
@@ -3144,9 +3162,15 @@ public class NotificationPanelView extends PanelView implements
             mStyledNcHeader = header;
             title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, NC_TITLE_SP);
             title.setLetterSpacing(0f);
-            java.io.File font = new java.io.File("/system/fonts/SFProDisplay-Regular.ttf");
-            if (font.exists()) {
-                title.setTypeface(android.graphics.Typeface.createFromFile(font));
+            if (!sNcTitleFontLoaded) {
+                sNcTitleFontLoaded = true;
+                java.io.File font = new java.io.File("/system/fonts/SFProDisplay-Regular.ttf");
+                if (font.exists()) {
+                    sNcTitleFont = android.graphics.Typeface.createFromFile(font);
+                }
+            }
+            if (sNcTitleFont != null) {
+                title.setTypeface(sNcTitleFont);
             }
             ViewGroup.LayoutParams lp = close.getLayoutParams();
             lp.width = lp.height = Math.round(NC_CLOSE_SIZE_DP * density);
@@ -3191,7 +3215,11 @@ public class NotificationPanelView extends PanelView implements
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        updateNotificationGlass();
+        if (mGlassUpdatedInPreDraw) {
+            mGlassUpdatedInPreDraw = false;
+        } else {
+            updateNotificationGlass();
+        }
         super.dispatchDraw(canvas);
         if (mCurrentPanelAlpha != 255) {
             canvas.drawRect(0, 0, canvas.getWidth(), canvas.getHeight(), mAlphaPaint);
@@ -4045,7 +4073,8 @@ public class NotificationPanelView extends PanelView implements
         } else if (mIosNcCurtain.getVisibility() != View.GONE) {
             mIosNcCurtain.setReveal(0f);
             NotificationShadeDepthController.get(getContext()).setGlassRegions(this, null);
-            mGlassSent = null;
+            mGlassActiveSent = false;
+            mGlassUpdatedInPreDraw = false;
             setNcPreDraw(false);
             mIosNcCurtain.setLayerType(View.LAYER_TYPE_NONE, null);
             mIosNcCurtain.setVisibility(View.GONE);
